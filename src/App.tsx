@@ -12,6 +12,7 @@ import {
   Menu,
   Moon,
   Plus,
+  Search,
   Sun,
   Users,
   X,
@@ -24,6 +25,7 @@ import type { Profile, Project, RealtimeEvent, TaskItem } from './types/domain';
 import { SignInScreen } from './components/auth/SignInScreen';
 import { Avatar, Button } from './components/ui/Primitives';
 import { SM3Logo } from './components/ui/SM3Logo';
+import { CommandPalette } from './components/ui/CommandPalette';
 import { CompanyDashboard } from './components/dashboard/CompanyDashboard';
 import { ProjectsDirectory } from './components/projects/ProjectsDirectory';
 import { ProjectWorkspace } from './components/projects/ProjectWorkspace';
@@ -52,10 +54,12 @@ function WorkspaceShell() {
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
 
   const [projects, setProjects] = useState<Project[]>([]);
+  const [myTasks, setMyTasks] = useState<TaskItem[]>([]);
   const [team, setTeam] = useState<Profile[]>([]);
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const [darkMode, setDarkMode] = useState<boolean>(getInitialTheme);
   const [refreshSignal, setRefreshSignal] = useState(0);
@@ -72,15 +76,28 @@ function WorkspaceShell() {
     window.localStorage.setItem('sm3-flow-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const loadWorkspaceLists = useCallback(async () => {
     if (!profile) return;
     try {
-      const [projRes, teamRes] = await Promise.all([
+      const [projRes, teamRes, tasksRes] = await Promise.all([
         apiFetch<{ projects: Project[] }>('/api/projects'),
         apiFetch<{ members: Profile[] }>('/api/team'),
+        apiFetch<{ tasks: TaskItem[] }>('/api/my-tasks'),
       ]);
       setProjects(projRes.projects);
       setTeam(teamRes.members);
+      setMyTasks(tasksRes.tasks);
     } catch {
       // Handled by individual views
     }
@@ -134,7 +151,7 @@ function WorkspaceShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-4">
+      <div className="min-h-screen sm3-canvas flex flex-col items-center justify-center gap-4">
         <SM3Logo size="lg" />
         <div className="text-sm text-slate-500 dark:text-slate-400">Loading SM3 Flow...</div>
       </div>
@@ -191,8 +208,8 @@ function WorkspaceShell() {
   ];
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
-      <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+    <div className="flex flex-col h-full bg-white dark:bg-[#0F141C] border-r border-stone-200/90 dark:border-slate-800/90">
+      <div className="h-14 px-4 flex items-center justify-between border-b border-stone-200/80 dark:border-slate-800/90">
         <button
           type="button"
           onClick={() => {
@@ -206,10 +223,27 @@ function WorkspaceShell() {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer"
           aria-label="Close navigation"
         >
           <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="px-3 pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            setCommandOpen(true);
+            setMobileMenuOpen(false);
+          }}
+          className="w-full min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-stone-200/90 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-900/80 text-xs text-slate-500 dark:text-slate-400 hover:border-stone-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Search className="h-3.5 w-3.5 text-[#C59436]" />
+            <span>Quick search...</span>
+          </span>
+          <kbd className="font-mono text-[10px] text-slate-400">⌘K</kbd>
         </button>
       </div>
 
@@ -229,13 +263,18 @@ function WorkspaceShell() {
                   setMobileMenuOpen(false);
                 }}
                 className={cn(
-                  'w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  'w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer',
                   active
-                    ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/50',
+                    ? 'bg-stone-100/95 text-slate-900 dark:bg-slate-800/90 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-stone-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/50',
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon
+                  className={cn(
+                    'h-4 w-4 shrink-0',
+                    active && 'text-[#B88424] dark:text-[#E0B153]',
+                  )}
+                />
                 <span>{item.label}</span>
               </button>
             );
@@ -244,7 +283,7 @@ function WorkspaceShell() {
 
         <div>
           <div className="px-3 mb-2 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Active Projects
             </span>
             {canManageProjects && (
@@ -268,13 +307,21 @@ function WorkspaceShell() {
                   type="button"
                   onClick={() => openProject(proj.id)}
                   className={cn(
-                    'w-full min-h-[38px] text-left px-3 py-1.5 rounded-lg text-xs transition-colors truncate cursor-pointer',
+                    'w-full min-h-[38px] text-left px-3 py-1.5 rounded-xl text-xs transition-colors truncate cursor-pointer flex items-center gap-2',
                     section === 'project_detail' && activeProjectId === proj.id
-                      ? 'bg-blue-50 text-blue-700 font-medium dark:bg-blue-950/50 dark:text-blue-300'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/40 dark:hover:text-slate-100',
+                      ? 'bg-[#C59436]/12 text-[#8F6518] font-semibold dark:bg-[#C59436]/15 dark:text-[#E5B85B]'
+                      : 'text-slate-600 hover:bg-stone-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/40 dark:hover:text-slate-100',
                   )}
                 >
-                  {proj.title}
+                  <span
+                    className={cn(
+                      'h-1.5 w-1.5 rounded-full shrink-0',
+                      section === 'project_detail' && activeProjectId === proj.id
+                        ? 'bg-[#C59436]'
+                        : 'bg-stone-300 dark:bg-slate-700',
+                    )}
+                  />
+                  <span className="truncate">{proj.title}</span>
                 </button>
               ))}
           </div>
@@ -282,7 +329,7 @@ function WorkspaceShell() {
       </div>
 
       {/* Install & User Footer */}
-      <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+      <div className="p-3 border-t border-stone-200/80 dark:border-slate-800/90 space-y-2.5">
         <PWAInstallButton />
 
         <div className="flex items-center justify-between gap-2 px-2 py-1">
@@ -306,7 +353,7 @@ function WorkspaceShell() {
             type="button"
             onClick={() => setDarkMode((d) => !d)}
             aria-label="Toggle color theme"
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-stone-100 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
           >
             {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
@@ -315,7 +362,7 @@ function WorkspaceShell() {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="w-full min-h-[40px] flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          className="w-full min-h-[40px] flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs text-slate-600 hover:text-slate-900 hover:bg-stone-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 cursor-pointer"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Sign out</span>
@@ -325,7 +372,7 @@ function WorkspaceShell() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex">
+    <div className="min-h-screen sm3-canvas flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
@@ -334,7 +381,7 @@ function WorkspaceShell() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden bg-slate-950/50 flex"
+          className="fixed inset-0 z-50 lg:hidden bg-slate-950/55 flex"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
@@ -345,25 +392,35 @@ function WorkspaceShell() {
 
       {/* Main Viewport */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-[52px] sm:h-14 px-3 sm:px-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <header className="h-[52px] sm:h-14 px-3 sm:px-6 bg-white/90 dark:bg-[#0F141C]/90 backdrop-blur-md border-b border-stone-200/80 dark:border-slate-800/90 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation"
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="lg:hidden shrink-0">
               <SM3Logo size="sm" showFlowWordmark={false} />
             </div>
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
+            <span className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
               {breadcrumbLabel}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Quick command search"
+              className="min-h-[40px] sm:min-h-[34px] px-2.5 inline-flex items-center gap-2 rounded-lg border border-stone-200/90 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-900/80 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
+            >
+              <Search className="h-3.5 w-3.5 text-[#C59436]" />
+              <span className="hidden md:inline">Search</span>
+              <kbd className="hidden md:inline font-mono text-[10px] text-slate-400">⌘K</kbd>
+            </button>
             <div className="lg:hidden">
               <PWAInstallButton compact />
             </div>
@@ -371,7 +428,7 @@ function WorkspaceShell() {
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               aria-label="Toggle color theme"
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -444,7 +501,7 @@ function WorkspaceShell() {
       {/* Mobile Fixed Bottom Thumb-Zone Navigation (<= 15% aggregate height with top header) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[60px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center px-1"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[60px] bg-white/95 dark:bg-[#0F141C]/95 backdrop-blur-md border-t border-stone-200/80 dark:border-slate-800 grid grid-cols-4 items-center px-1"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -458,7 +515,7 @@ function WorkspaceShell() {
               className={cn(
                 'min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg transition-colors cursor-pointer',
                 active
-                  ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                  ? 'text-[#9E721F] dark:text-[#E0B153] font-semibold'
                   : 'text-slate-500 dark:text-slate-400',
               )}
             >
@@ -468,6 +525,29 @@ function WorkspaceShell() {
           );
         })}
       </nav>
+
+      {/* Global Command Palette (Cmd+K / Ctrl+K) */}
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        projects={projects}
+        myTasks={myTasks}
+        team={team}
+        canManageProjects={canManageProjects}
+        darkMode={darkMode}
+        onToggleTheme={() => setDarkMode((d) => !d)}
+        onNavigate={(next) => {
+          setSection(next);
+          setMobileMenuOpen(false);
+        }}
+        onOpenProject={openProject}
+        onOpenTask={(projId, taskId) => {
+          setActiveProjectId(projId);
+          setSection('project_detail');
+          setSelectedTaskId(taskId);
+        }}
+        onCreateProject={openCreateProject}
+      />
 
       {/* Global Project Create/Edit Modal */}
       <ProjectFormModal

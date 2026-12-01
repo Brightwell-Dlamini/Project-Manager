@@ -117,3 +117,25 @@ export const updateWorkspaceSettingsSchema = z.object({
   requireInvite: z.boolean().optional(),
   allowedDomains: z.array(z.string().trim().min(3).max(100)).max(20).optional(),
 });
+
+export const aiProjectPlanRequestSchema = z.object({
+  goal: z.string().trim().max(1500).optional(),
+});
+
+export const aiCommitPlanSchema = z.object({
+  tasks: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        description: z.string().trim().max(10000).optional().nullable(),
+        status: taskStatusSchema.default('todo'),
+        priority: taskPrioritySchema.default('medium'),
+        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('')),
+        tags: z.array(z.string().trim().min(1).max(32)).max(12).default([]),
+        isMilestone: z.boolean().default(false),
+        subtasks: z.array(z.string().trim().min(1).max(200)).max(10).default([]),
+      }),
+    )
+    .min(1, 'Select at least one task to add')
+    .max(20),
+});

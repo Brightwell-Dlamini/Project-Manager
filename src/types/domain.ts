@@ -147,6 +147,7 @@ export interface DashboardSummary {
     completedTasks: number;
     completionRate: number;
   };
+  pipelineCounts: Record<TaskStatus, number>;
   projectHealth: Array<{
     id: number;
     title: string;
@@ -172,6 +173,36 @@ export interface DashboardSummary {
   }>;
   recentActivity: ActivityLog[];
   upcomingMilestones: TaskItem[];
+}
+
+export interface ExecutiveBrief {
+  headline: string;
+  priorities: string[];
+  risks: string[];
+  workloadRecommendation: string;
+  generatedAt: string;
+}
+
+export interface AIPlannedTask {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueOffsetDays: number;
+  isMilestone: boolean;
+  tags: string[];
+  subtasks: string[];
+}
+
+export interface AIProjectPlan {
+  rationale: string;
+  suggestedTasks: AIPlannedTask[];
+}
+
+export interface AITaskBreakdown {
+  improvedDescription: string;
+  subtasks: string[];
+  priorityAdvice: string;
 }
 
 export type RealtimeEvent =

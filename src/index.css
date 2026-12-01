@@ -6,11 +6,21 @@
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --sm3-gold: #C59436;
+    --sm3-gold-deep: #9E721F;
   }
 
   body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #F6F5F1;
+    color: #0F172A;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .dark body {
+    background-color: #090C11;
+    color: #F1F5F9;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -19,5 +29,32 @@
 
   .font-mono, .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle architectural surface textures */
+.sm3-canvas {
+  background-color: #F6F5F1;
+  background-image: radial-gradient(circle at 12% -8%, rgba(197, 148, 54, 0.08), transparent 42%);
+}
+
+.dark .sm3-canvas {
+  background-color: #090C11;
+  background-image: radial-gradient(circle at 14% -6%, rgba(197, 148, 54, 0.09), transparent 45%);
+}
+
+.sm3-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.02);
+}
+
+.dark .sm3-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

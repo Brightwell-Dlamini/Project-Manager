@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { cn, getInitials } from '../../lib/utils';
 
@@ -9,23 +10,25 @@ export function Button({
   children,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md';
 }) {
   return (
     <button
       {...props}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
+        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59436] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-[0.985]',
         size === 'sm'
           ? 'px-3 py-1.5 text-xs min-h-[40px] sm:min-h-[34px]'
           : 'px-4 py-2 text-sm min-h-[44px] sm:min-h-[40px]',
         variant === 'primary' &&
-          'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600',
+          'bg-slate-900 text-white hover:bg-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.16)] dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white',
+        variant === 'accent' &&
+          'bg-[#B88424] text-white hover:bg-[#A3731C] shadow-[0_1px_2px_rgba(184,132,36,0.28)] dark:bg-[#C59436] dark:text-slate-950 dark:hover:bg-[#D4A447]',
         variant === 'secondary' &&
-          'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800 dark:hover:bg-slate-800',
+          'bg-white text-slate-700 border border-stone-200/90 hover:bg-stone-50 hover:border-stone-300 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-slate-900 dark:text-slate-200 dark:border-slate-800 dark:hover:bg-slate-800/80 dark:hover:border-slate-700',
         variant === 'ghost' &&
-          'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800',
+          'text-slate-600 hover:text-slate-900 hover:bg-stone-100/80 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70',
         variant === 'danger' &&
           'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700',
         className,
@@ -44,7 +47,7 @@ export function Input({
     <input
       {...props}
       className={cn(
-        'w-full min-h-[44px] sm:min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500',
+        'w-full min-h-[44px] sm:min-h-[38px] rounded-lg border border-stone-200/90 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#C59436] focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#C59436]',
         className,
       )}
     />
@@ -59,7 +62,7 @@ export function Textarea({
     <textarea
       {...props}
       className={cn(
-        'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500',
+        'w-full rounded-lg border border-stone-200/90 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#C59436] focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#C59436]',
         className,
       )}
     />
@@ -75,7 +78,7 @@ export function Select({
     <select
       {...props}
       className={cn(
-        'w-full min-h-[44px] sm:min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500',
+        'w-full min-h-[44px] sm:min-h-[38px] rounded-lg border border-stone-200/90 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 transition-colors focus:border-[#C59436] focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-[#C59436]',
         className,
       )}
     >
@@ -108,46 +111,59 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 p-0 sm:p-4 backdrop-blur-[1px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title"
-        className={cn(
-          'w-full max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900',
-          maxWidth,
-        )}
-      >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700 sm:hidden" />
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h2 id="modal-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              {title}
-            </h2>
-            {description && (
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/55 p-0 sm:p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 14, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-title"
+            className={cn(
+              'w-full max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 shadow-2xl dark:border-slate-800 dark:bg-[#11161F]',
+              maxWidth,
             )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="pt-4">{children}</div>
-      </div>
-    </div>
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300 dark:bg-slate-700 sm:hidden" />
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-stone-200/80 dark:border-slate-800">
+              <div>
+                <h2
+                  id="modal-title"
+                  className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  {title}
+                </h2>
+                {description && (
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close modal"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="pt-4">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -174,7 +190,7 @@ export function Avatar({
         alt={name}
         referrerPolicy="no-referrer"
         className={cn(
-          'rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700',
+          'rounded-full object-cover shrink-0 border border-stone-200 dark:border-slate-700 ring-1 ring-white dark:ring-slate-900',
           sizeClass,
         )}
       />
@@ -185,7 +201,7 @@ export function Avatar({
     <div
       aria-label={name}
       className={cn(
-        'rounded-full bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 font-semibold flex items-center justify-center shrink-0',
+        'rounded-full bg-stone-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 font-semibold flex items-center justify-center shrink-0 ring-1 ring-white dark:ring-slate-900',
         sizeClass,
       )}
     >

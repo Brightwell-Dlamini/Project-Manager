@@ -1,21 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Kanban,
   List,
   Pencil,
   Plus,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
 import type { Profile, Project, TaskItem, TaskStatus } from '../../types/domain';
 import { Avatar, Button } from '../ui/Primitives';
+import { CompletionRing, PipelineDistributionBar } from '../ui/DataViz';
 import { KanbanBoard } from '../views/KanbanBoard';
 import { TaskListView } from '../views/TaskListView';
 import { TaskCalendarView } from '../views/TaskCalendarView';
 import { TaskFormModal } from '../tasks/TaskFormModal';
 import { ProjectMembersModal } from './ProjectMembersModal';
+import { AIPlanModal } from './AIPlanModal';
 
 type ProjectViewTab = 'board' | 'list' | 'calendar';
 
@@ -51,6 +54,7 @@ export function ProjectWorkspace({
   const [createStatus, setCreateStatus] = useState<TaskStatus>('todo');
   const [createDueDate, setCreateDueDate] = useState('');
   const [membersOpen, setMembersOpen] = useState(false);
+  const [aiPlanOpen, setAiPlanOpen] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -88,6 +92,23 @@ export function ProjectWorkspace({
       void loadWorkspace();
     }
   }, [incomingTaskEvent, loadWorkspace]);
+
+  const pipelineCounts = useMemo(() => {
+    const counts: Record<TaskStatus, number> = {
+      backlog: 0,
+      todo: 0,
+      in_progress: 0,
+      review: 0,
+      done: 0,
+    };
+    for (const t of tasks) {
+      counts[t.status] = (counts[t.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [tasks]);
+
+  const completionPct =
+    tasks.length > 0 ? Math.round((pipelineCounts.done / tasks.length) * 100) : 0;
 
   const handleMoveTask = async (
     taskId: number,
@@ -130,15 +151,15 @@ export function ProjectWorkspace({
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
-        <div className="h-96 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+        <div className="h-24 rounded-2xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] animate-pulse" />
+        <div className="h-96 rounded-2xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] animate-pulse" />
       </div>
     );
   }
 
   if (error && !project) {
     return (
-      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 p-6 text-sm text-red-700 dark:text-red-400">
+      <div className="rounded-2xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-[#11161F] p-6 text-sm text-red-700 dark:text-red-400">
         {error}
       </div>
     );
@@ -151,37 +172,40 @@ export function ProjectWorkspace({
 
   return (
     <div className="space-y-6">
-      {/* Project Header */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+      {/* Project Header & Live Pipeline Strip */}
+      <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-100">
-                {project.title}
-              </h2>
-              {project.isArchived && (
-                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                  Archived
-                </span>
-              )}
-            </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              <span>{project.department}</span>
-              <span aria-hidden="true"> · </span>
-              <span className={statusMeta.textClass}>{statusMeta.label}</span>
-              {(project.startDate || project.endDate) && (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <span className="font-mono tabular-nums">
-                    {formatShortDate(project.startDate)} – {formatShortDate(project.endDate)}
+          <div className="flex items-center gap-4 min-w-0">
+            <CompletionRing percentage={completionPct} size={56} strokeWidth={5} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-3 flex-wrap">
+                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {project.title}
+                </h2>
+                {project.isArchived && (
+                  <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                    Archived
                   </span>
-                </>
-              )}
+                )}
+              </div>
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <span>{project.department}</span>
+                <span aria-hidden="true"> · </span>
+                <span className={statusMeta.textClass}>{statusMeta.label}</span>
+                {(project.startDate || project.endDate) && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono tabular-nums">
+                      {formatShortDate(project.startDate)} – {formatShortDate(project.endDate)}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex -space-x-1.5 mr-2">
+            <div className="flex -space-x-1.5 mr-1">
               {(project.members ?? []).slice(0, 6).map((m) => (
                 <Avatar
                   key={m.id}
@@ -194,6 +218,10 @@ export function ProjectWorkspace({
 
             {canManage && (
               <>
+                <Button size="sm" variant="accent" onClick={() => setAiPlanOpen(true)}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Smart Plan
+                </Button>
                 <Button size="sm" variant="secondary" onClick={() => setMembersOpen(true)}>
                   <Users className="h-3.5 w-3.5" />
                   Team ({project.members?.length ?? 0})
@@ -220,19 +248,21 @@ export function ProjectWorkspace({
         </div>
 
         {project.description && (
-          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
             {project.description}
           </p>
         )}
 
+        <PipelineDistributionBar counts={pipelineCounts} compact />
+
         {/* View Switcher */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/70">
+        <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80">
             <button
               type="button"
               onClick={() => setViewTab('board')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
                 viewTab === 'board'
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
@@ -245,7 +275,7 @@ export function ProjectWorkspace({
               type="button"
               onClick={() => setViewTab('list')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
                 viewTab === 'list'
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
@@ -258,7 +288,7 @@ export function ProjectWorkspace({
               type="button"
               onClick={() => setViewTab('calendar')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
                 viewTab === 'calendar'
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
@@ -276,7 +306,7 @@ export function ProjectWorkspace({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}
@@ -335,6 +365,19 @@ export function ProjectWorkspace({
         team={team}
         onUpdated={(updated) => {
           setProject(updated);
+          onProjectUpdated();
+        }}
+      />
+
+      <AIPlanModal
+        open={aiPlanOpen}
+        onClose={() => setAiPlanOpen(false)}
+        project={project}
+        onTasksCommitted={(created) => {
+          setTasks((prev) => {
+            const existingIds = new Set(prev.map((t) => t.id));
+            return [...prev, ...created.filter((t) => !existingIds.has(t.id))];
+          });
           onProjectUpdated();
         }}
       />

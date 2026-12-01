@@ -30,6 +30,15 @@ import {
 } from '../../lib/utils';
 import type { TaskItem, TaskStatus } from '../../types/domain';
 import { Avatar } from '../ui/Primitives';
+import { PrioritySignal } from '../ui/DataViz';
+
+const COLUMN_ACCENT: Record<TaskStatus, string> = {
+  backlog: 'bg-stone-300 dark:bg-slate-700',
+  todo: 'bg-slate-500 dark:bg-slate-500',
+  in_progress: 'bg-blue-600 dark:bg-blue-500',
+  review: 'bg-[#C59436]',
+  done: 'bg-emerald-600 dark:bg-emerald-500',
+};
 
 export function KanbanBoard({
   tasks,
@@ -157,8 +166,9 @@ export function KanbanBoard({
               key={col.id}
               type="button"
               onClick={() => scrollToColumn(col.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 min-h-[40px] cursor-pointer"
             >
+              <span className={cn('h-2 w-2 rounded-full', COLUMN_ACCENT[col.id])} />
               <span>{col.label}</span>
               <span className="font-mono text-slate-400 tabular-nums">{count}</span>
             </button>
@@ -219,44 +229,49 @@ function KanbanColumn({
     <div
       ref={setNodeRef}
       className={cn(
-        'rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 p-3 min-h-[380px] flex flex-col transition-colors',
-        isOver && 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20',
+        'rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-stone-100/75 dark:bg-[#0D1118] overflow-hidden min-h-[380px] flex flex-col transition-colors',
+        isOver && 'border-[#C59436] bg-[#C59436]/[0.06] dark:bg-[#C59436]/[0.08]',
       )}
     >
-      <div className="flex items-center justify-between gap-2 px-1 pb-3">
-        <div className="flex items-center gap-2">
-          <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">{label}</h3>
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {tasks.length}
-          </span>
+      <div className={cn('h-0.5 w-full', COLUMN_ACCENT[id])} />
+      <div className="p-3 flex-1 flex flex-col">
+        <div className="flex items-center justify-between gap-2 px-1 pb-3">
+          <div className="flex items-center gap-2">
+            <h3 className="font-display text-xs font-semibold text-slate-800 dark:text-slate-200">
+              {label}
+            </h3>
+            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {tasks.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onQuickAdd}
+            aria-label={`Add task to ${label}`}
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onQuickAdd}
-          aria-label={`Add task to ${label}`}
-          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-slate-500 hover:bg-white hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-      </div>
 
-      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="space-y-2.5 flex-1">
-          {tasks.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 py-8 px-3 text-center text-xs text-slate-400 dark:text-slate-500">
-              Drop tasks here
-            </div>
-          ) : (
-            tasks.map((task) => (
-              <SortableKanbanCard
-                key={task.id}
-                task={task}
-                onClick={() => onSelectTask(task.id)}
-              />
-            ))
-          )}
-        </div>
-      </SortableContext>
+        <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+          <div className="space-y-2.5 flex-1">
+            {tasks.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-stone-300/90 dark:border-slate-700/80 py-8 px-3 text-center text-xs text-slate-400 dark:text-slate-500">
+                Drop tasks here
+              </div>
+            ) : (
+              tasks.map((task) => (
+                <SortableKanbanCard
+                  key={task.id}
+                  task={task}
+                  onClick={() => onSelectTask(task.id)}
+                />
+              ))
+            )}
+          </div>
+        </SortableContext>
+      </div>
     </div>
   );
 }
@@ -296,19 +311,22 @@ function KanbanCardVisual({
 }) {
   const priority = PRIORITY_META[task.priority];
   const overdue = isTaskOverdue(task.dueDate, task.status);
+  const subTotal = task.subtaskCount ?? 0;
+  const subDone = task.completedSubtaskCount ?? 0;
+  const subPct = subTotal > 0 ? Math.round((subDone / subTotal) * 100) : 0;
 
   return (
     <div
       onClick={onClick}
       className={cn(
-        'rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 select-none cursor-grab active:cursor-grabbing hover:border-slate-300 dark:hover:border-slate-700 transition-colors',
-        isOverlay && 'shadow-xl ring-1 ring-blue-500/40',
+        'sm3-card rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3.5 space-y-2.5 select-none cursor-grab active:cursor-grabbing hover:border-stone-300 dark:hover:border-slate-700 transition-all duration-150',
+        isOverlay && 'shadow-2xl ring-1 ring-[#C59436]/50 rotate-[0.5deg]',
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <span className="font-mono text-[11px] text-slate-400 tabular-nums">#{task.id}</span>
         {task.isMilestone && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9E721F] dark:text-[#E0B153]">
             <Flag className="h-3 w-3" />
             Milestone
           </span>
@@ -320,7 +338,10 @@ function KanbanCardVisual({
       </h4>
 
       <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={cn('font-medium', priority.textClass)}>{priority.label}</span>
+        <span className="inline-flex items-center gap-1.5">
+          <PrioritySignal priority={task.priority} />
+          <span className={cn('font-medium', priority.textClass)}>{priority.label}</span>
+        </span>
         {task.dueDate && (
           <>
             <span aria-hidden="true">·</span>
@@ -342,12 +363,21 @@ function KanbanCardVisual({
         ))}
       </div>
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+      {subTotal > 0 && (
+        <div className="h-1 w-full rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
+          <div
+            className="h-full bg-[#C59436] rounded-full transition-all"
+            style={{ width: `${subPct}%` }}
+          />
+        </div>
+      )}
+
+      <div className="pt-2 border-t border-stone-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 text-[11px] font-mono text-slate-400 tabular-nums">
-          {(task.subtaskCount ?? 0) > 0 && (
+          {subTotal > 0 && (
             <span className="inline-flex items-center gap-1">
               <CheckSquare className="h-3 w-3" />
-              {task.completedSubtaskCount ?? 0}/{task.subtaskCount}
+              {subDone}/{subTotal}
             </span>
           )}
           {(task.commentCount ?? 0) > 0 && (

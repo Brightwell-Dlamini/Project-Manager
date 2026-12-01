@@ -1397,6 +1397,17 @@ export async function getDashboardSummary(user: Profile): Promise<DashboardSumma
 
     const upcomingMilestones = await hydrateTasks(milestoneOrOverdueRaw);
 
+    const pipelineCounts: Record<TaskStatus, number> = {
+      backlog: 0,
+      todo: 0,
+      in_progress: 0,
+      review: 0,
+      done: 0,
+    };
+    for (const t of allTasksRaw) {
+      pipelineCounts[t.status] = (pipelineCounts[t.status] ?? 0) + 1;
+    }
+
     return {
       metrics: {
         activeProjects: nonArchivedProjects.filter((p) => p.status === 'active').length,
@@ -1406,6 +1417,7 @@ export async function getDashboardSummary(user: Profile): Promise<DashboardSumma
         completedTasks,
         completionRate,
       },
+      pipelineCounts,
       projectHealth,
       workload,
       recentActivity,

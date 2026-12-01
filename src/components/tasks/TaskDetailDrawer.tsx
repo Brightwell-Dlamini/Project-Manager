@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   CheckSquare,
   Download,
   Flag,
   History,
+  Loader2,
   MessageSquare,
   Paperclip,
   Plus,
   Send,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -15,6 +18,7 @@ import {
 import { apiDownload, apiFetch } from '../../lib/api';
 import { formatDateTime, formatFileSize, cn } from '../../lib/utils';
 import type {
+  AITaskBreakdown,
   ActivityLog,
   Profile,
   Subtask,
@@ -61,6 +65,11 @@ export function TaskDetailDrawer({
   const [editingDescription, setEditingDescription] = useState(false);
   const [tagsInput, setTagsInput] = useState('');
 
+  // Smart AI Breakdown
+  const [breakdown, setBreakdown] = useState<AITaskBreakdown | null>(null);
+  const [breakingDown, setBreakingDown] = useState(false);
+  const [applyingBreakdown, setApplyingBreakdown] = useState(false);
+
   // Subtasks
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
 
@@ -92,10 +101,12 @@ export function TaskDetailDrawer({
   useEffect(() => {
     if (!taskId) {
       setBundle(null);
+      setBreakdown(null);
       return;
     }
     setLoading(true);
     setEditingDescription(false);
+    setBreakdown(null);
     void loadTaskBundle(taskId);
   }, [taskId, loadTaskBundle]);
 
@@ -140,6 +151,54 @@ export function TaskDetailDrawer({
       await loadTaskBundle(bundle.task.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update task');
+    }
+  };
+
+  const handleSmartBreakdown = async () => {
+    if (!bundle) return;
+    setBreakingDown(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ breakdown: AITaskBreakdown }>(
+        `/api/tasks/${bundle.task.id}/ai-breakdown`,
+        { method: 'POST' },
+      );
+      setBreakdown(res.breakdown);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate task breakdown');
+    } finally {
+      setBreakingDown(false);
+    }
+  };
+
+  const handleApplyBreakdown = async (mode: 'all' | 'description' | 'subtasks') => {
+    if (!bundle || !breakdown) return;
+    setApplyingBreakdown(true);
+    setError(null);
+    try {
+      if (mode === 'all' || mode === 'description') {
+        await patchTask({ description: breakdown.improvedDescription });
+        setDescription(breakdown.improvedDescription);
+      }
+      if (mode === 'all' || mode === 'subtasks') {
+        for (const subTitle of breakdown.subtasks) {
+          if (!subTitle.trim()) continue;
+          const res = await apiFetch<{ subtasks: Subtask[] }>(
+            `/api/tasks/${bundle.task.id}/subtasks`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ title: subTitle.trim() }),
+            },
+          );
+          setBundle((prev) => (prev ? { ...prev, subtasks: res.subtasks } : prev));
+        }
+      }
+      await loadTaskBundle(bundle.task.id);
+      setBreakdown(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to apply breakdown');
+    } finally {
+      setApplyingBreakdown(false);
     }
   };
 
@@ -329,23 +388,28 @@ export function TaskDetailDrawer({
       currentUser.role === 'manager' ||
       task.reporterId === currentUser.id);
 
+  const totalSubtasks = bundle?.subtasks.length ?? 0;
   const completedSubtasks = bundle?.subtasks.filter((s) => s.isCompleted).length ?? 0;
+  const subtaskPct = totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside
+      <motion.aside
+        initial={{ x: 36, opacity: 0.9 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
         role="dialog"
         aria-modal="true"
         aria-label="Task Details"
-        className="w-full max-w-2xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl"
+        className="w-full max-w-2xl bg-white dark:bg-[#11161F] border-l border-stone-200/90 dark:border-slate-800 h-full flex flex-col shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-4 border-b border-stone-200/80 dark:border-slate-800">
           <div className="flex items-center gap-3 min-w-0">
             <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               #{taskId}
@@ -357,17 +421,37 @@ export function TaskDetailDrawer({
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {task && (
+              <Button
+                size="sm"
+                variant="accent"
+                disabled={breakingDown}
+                onClick={handleSmartBreakdown}
+              >
+                {breakingDown ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Refining...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Smart Breakdown
+                  </>
+                )}
+              </Button>
+            )}
             {canDeleteTask && (
               <Button size="sm" variant="ghost" onClick={handleDeleteTask}>
                 <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                Delete
+                <span className="hidden sm:inline">Delete</span>
               </Button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Close task details"
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -375,17 +459,17 @@ export function TaskDetailDrawer({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
               {error}
             </div>
           )}
 
           {loading || !bundle || !task ? (
             <div className="space-y-4">
-              <div className="h-8 w-2/3 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
-              <div className="h-24 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
+              <div className="h-8 w-2/3 rounded bg-stone-100 dark:bg-slate-800 animate-pulse" />
+              <div className="h-24 rounded bg-stone-100 dark:bg-slate-800 animate-pulse" />
             </div>
           ) : (
             <>
@@ -395,12 +479,86 @@ export function TaskDetailDrawer({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   onBlur={handleSaveTitle}
-                  className="w-full font-display text-xl font-semibold text-slate-900 dark:text-slate-100 bg-transparent border-0 focus:outline-none focus:ring-2 focus:ring-blue-600 rounded px-1 -mx-1"
+                  className="w-full font-display text-xl font-semibold text-slate-900 dark:text-slate-100 bg-transparent border-0 focus:outline-none focus:ring-2 focus:ring-[#C59436] rounded px-1 -mx-1"
                 />
               </div>
 
+              {/* AI Breakdown Preview Panel */}
+              {breakdown && (
+                <div className="rounded-xl border border-[#C59436]/45 bg-[#FFFDF8] dark:bg-[#16181E] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-[#B88424] dark:text-[#E0B153]" />
+                      <span className="font-display text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        Suggested Scope & Subtasks
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBreakdown(null)}
+                      className="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+
+                  {breakdown.priorityAdvice && (
+                    <p className="text-xs text-[#9E721F] dark:text-[#E0B153]">
+                      {breakdown.priorityAdvice}
+                    </p>
+                  )}
+
+                  <div className="rounded-lg border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3 text-xs text-slate-700 dark:text-slate-300">
+                    <SafeMarkdown text={breakdown.improvedDescription} />
+                  </div>
+
+                  {breakdown.subtasks.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        Proposed Subtasks ({breakdown.subtasks.length})
+                      </p>
+                      <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                        {breakdown.subtasks.map((s, idx) => (
+                          <li key={idx} className="flex items-center gap-2">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#C59436]" />
+                            <span>{s}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={applyingBreakdown}
+                      onClick={() => void handleApplyBreakdown('description')}
+                    >
+                      Apply Description Only
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={applyingBreakdown}
+                      onClick={() => void handleApplyBreakdown('subtasks')}
+                    >
+                      Add Subtasks Only
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="accent"
+                      disabled={applyingBreakdown}
+                      onClick={() => void handleApplyBreakdown('all')}
+                    >
+                      {applyingBreakdown ? 'Applying...' : 'Apply All'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {/* Metadata Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-5 border-b border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-5 border-b border-stone-200/80 dark:border-slate-800">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                     Status
@@ -490,9 +648,9 @@ export function TaskDetailDrawer({
                     type="checkbox"
                     checked={task.isMilestone}
                     onChange={(e) => patchTask({ isMilestone: e.target.checked })}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    className="rounded border-stone-300 text-[#C59436] focus:ring-[#C59436]"
                   />
-                  <Flag className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  <Flag className="h-3.5 w-3.5 text-[#C59436]" />
                   <span>Project Milestone</span>
                 </label>
               </div>
@@ -510,7 +668,7 @@ export function TaskDetailDrawer({
                         ? void handleSaveDescription()
                         : setEditingDescription(true)
                     }
-                    className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    className="text-xs font-medium text-[#9E721F] dark:text-[#E0B153] hover:underline cursor-pointer"
                   >
                     {editingDescription ? 'Save' : 'Edit'}
                   </button>
@@ -526,13 +684,13 @@ export function TaskDetailDrawer({
                 ) : (
                   <div
                     onClick={() => setEditingDescription(true)}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 text-sm text-slate-700 dark:text-slate-300 min-h-[72px] cursor-text"
+                    className="rounded-xl border border-stone-200/90 dark:border-slate-800 p-3.5 text-sm text-slate-700 dark:text-slate-300 min-h-[72px] cursor-text"
                   >
                     {task.description ? (
                       <SafeMarkdown text={task.description} />
                     ) : (
                       <span className="text-slate-400 dark:text-slate-500">
-                        Add acceptance criteria or technical notes...
+                        Add acceptance criteria or technical notes (or use Smart Breakdown)...
                       </span>
                     )}
                   </div>
@@ -540,29 +698,38 @@ export function TaskDetailDrawer({
               </div>
 
               {/* Subtasks */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="pt-4 border-t border-stone-200/80 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                     <CheckSquare className="h-4 w-4 text-slate-400" />
                     <span>Subtasks</span>
                   </div>
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    {completedSubtasks}/{bundle.subtasks.length}
+                    {completedSubtasks}/{totalSubtasks}
                   </span>
                 </div>
+
+                {totalSubtasks > 0 && (
+                  <div className="h-1.5 w-full rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-[#C59436] rounded-full transition-all duration-300"
+                      style={{ width: `${subtaskPct}%` }}
+                    />
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   {bundle.subtasks.map((sub) => (
                     <div
                       key={sub.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-stone-50 dark:hover:bg-slate-800/50"
                     >
                       <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={sub.isCompleted}
                           onChange={() => void handleToggleSubtask(sub)}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                          className="rounded border-stone-300 text-[#C59436] focus:ring-[#C59436]"
                         />
                         <span
                           className={cn(
@@ -602,7 +769,7 @@ export function TaskDetailDrawer({
               </div>
 
               {/* Attachments */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="pt-4 border-t border-stone-200/80 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                     <Paperclip className="h-4 w-4 text-slate-400" />
@@ -633,7 +800,7 @@ export function TaskDetailDrawer({
                     No files attached yet (up to 10 MB per file).
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+                  <div className="divide-y divide-stone-100 dark:divide-slate-800 border border-stone-200/90 dark:border-slate-800 rounded-xl">
                     {bundle.attachments.map((att) => (
                       <div
                         key={att.id}
@@ -682,7 +849,7 @@ export function TaskDetailDrawer({
               </div>
 
               {/* Comments Thread with @mentions */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
+              <div className="pt-4 border-t border-stone-200/80 dark:border-slate-800 space-y-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                   <MessageSquare className="h-4 w-4 text-slate-400" />
                   <span>Comments ({bundle.comments.length})</span>
@@ -692,7 +859,7 @@ export function TaskDetailDrawer({
                   {bundle.comments.map((c) => (
                     <div
                       key={c.id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-1.5"
+                      className="rounded-xl border border-stone-200/90 dark:border-slate-800 p-3 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -730,13 +897,13 @@ export function TaskDetailDrawer({
 
                 <form onSubmit={handlePostComment} className="relative space-y-2">
                   {mentionCandidates.length > 0 && (
-                    <div className="absolute bottom-full left-0 mb-1 w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg divide-y divide-slate-100 dark:divide-slate-700 z-10">
+                    <div className="absolute bottom-full left-0 mb-1 w-64 rounded-xl border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg divide-y divide-stone-100 dark:divide-slate-700 z-10">
                       {mentionCandidates.map((member) => (
                         <button
                           key={member.id}
                           type="button"
                           onClick={() => insertMention(member)}
-                          className="w-full px-3 py-2 text-left text-xs flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
+                          className="w-full px-3 py-2 text-left text-xs flex items-center gap-2 hover:bg-stone-50 dark:hover:bg-slate-700 cursor-pointer"
                         >
                           <Avatar
                             name={member.fullName || member.email}
@@ -772,7 +939,7 @@ export function TaskDetailDrawer({
               </div>
 
               {/* Activity Audit Log */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="pt-4 border-t border-stone-200/80 dark:border-slate-800 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                   <History className="h-4 w-4 text-slate-400" />
                   <span>Activity Audit Log</span>
@@ -800,7 +967,7 @@ export function TaskDetailDrawer({
             </>
           )}
         </div>
-      </aside>
+      </motion.aside>
     </div>
   );
 }
@@ -847,7 +1014,7 @@ function MentionHighlightedText({ text }: { text: string }) {
     <>
       {parts.map((part, i) =>
         part.startsWith('@') ? (
-          <span key={i} className="font-semibold text-blue-600 dark:text-blue-400">
+          <span key={i} className="font-semibold text-[#9E721F] dark:text-[#E0B153]">
             {part}
           </span>
         ) : (

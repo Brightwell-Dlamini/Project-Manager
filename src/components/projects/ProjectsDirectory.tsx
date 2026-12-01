@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Archive, ArchiveRestore, FolderKanban, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
 import type { Profile, Project } from '../../types/domain';
 import { Avatar, Button, Input } from '../ui/Primitives';
+import { CompletionRing } from '../ui/DataViz';
 
 type FilterTab = 'active' | 'on_hold' | 'completed' | 'archived' | 'all';
 
@@ -91,14 +93,14 @@ export function ProjectsDirectory({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-900 border border-stone-200/80 dark:border-slate-800 overflow-x-auto">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setFilterTab(tab.id)}
               className={cn(
-                'px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                 filterTab === tab.id
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
@@ -129,15 +131,15 @@ export function ProjectsDirectory({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center">
+        <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-12 text-center">
           <FolderKanban className="mx-auto h-9 w-9 text-slate-400" />
-          <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="mt-3 font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             No matching projects
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -157,37 +159,53 @@ export function ProjectsDirectory({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
+        >
           {filtered.map((proj) => {
             const statusMeta = PROJECT_STATUS_META[proj.status];
             const total = proj.taskStats?.total ?? 0;
             const done = proj.taskStats?.done ?? 0;
+            const overdue = proj.taskStats?.overdue ?? 0;
             const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
             return (
               <div
                 key={proj.id}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 flex flex-col justify-between gap-4 hover:border-stone-300 dark:hover:border-slate-700 transition-colors"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onOpenProject(proj.id)}
-                      className="text-left group cursor-pointer"
-                    >
-                      <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        {proj.title}
-                      </h3>
-                    </button>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <CompletionRing percentage={pct} size={44} strokeWidth={4} />
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject(proj.id)}
+                          className="text-left group cursor-pointer"
+                        >
+                          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#9E721F] dark:group-hover:text-[#E0B153] transition-colors truncate">
+                            {proj.title}
+                          </h3>
+                        </button>
+                        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          <span>{proj.department}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span className={statusMeta.textClass}>{statusMeta.label}</span>
+                        </div>
+                      </div>
+                    </div>
 
                     {canManage && (
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onEditProject(proj)}
                           aria-label={`Edit ${proj.title}`}
-                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -195,8 +213,10 @@ export function ProjectsDirectory({
                           type="button"
                           disabled={busyId === proj.id}
                           onClick={() => toggleArchive(proj)}
-                          aria-label={proj.isArchived ? `Restore ${proj.title}` : `Archive ${proj.title}`}
-                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                          aria-label={
+                            proj.isArchived ? `Restore ${proj.title}` : `Archive ${proj.title}`
+                          }
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                         >
                           {proj.isArchived ? (
                             <ArchiveRestore className="h-3.5 w-3.5" />
@@ -219,18 +239,6 @@ export function ProjectsDirectory({
                     )}
                   </div>
 
-                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    <span>{proj.department}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span className={statusMeta.textClass}>{statusMeta.label}</span>
-                    {proj.endDate && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <span className="font-mono tabular-nums">Due {formatShortDate(proj.endDate)}</span>
-                      </>
-                    )}
-                  </div>
-
                   {proj.description && (
                     <p className="mt-3 text-sm text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
                       {proj.description}
@@ -238,22 +246,15 @@ export function ProjectsDirectory({
                   )}
                 </div>
 
-                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono tabular-nums">
-                        {done}/{total} tasks complete
-                      </span>
-                      <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
-                        {pct}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full bg-blue-600 dark:bg-blue-500 rounded-full"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+                <div className="space-y-3 pt-3 border-t border-stone-100 dark:border-slate-800/80">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    <span>
+                      {done}/{total} tasks
+                      {overdue > 0 ? (
+                        <span className="text-red-600 dark:text-red-400"> · {overdue} overdue</span>
+                      ) : null}
+                    </span>
+                    {proj.endDate && <span>Due {formatShortDate(proj.endDate)}</span>}
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
@@ -267,7 +268,7 @@ export function ProjectsDirectory({
                         />
                       ))}
                       {(proj.members?.length ?? 0) > 5 && (
-                        <span className="h-5 px-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-300 flex items-center">
+                        <span className="h-5 px-1.5 rounded-full bg-stone-100 dark:bg-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-300 flex items-center">
                           +{(proj.members?.length ?? 0) - 5}
                         </span>
                       )}
@@ -280,7 +281,7 @@ export function ProjectsDirectory({
               </div>
             );
           })}
-        </div>
+        </motion.div>
       )}
     </div>
   );

@@ -53,6 +53,8 @@ import {
   updateTaskSchema,
   updateTeamMemberSchema,
   updateWorkspaceSettingsSchema,
+  aiProjectPlanRequestSchema,
+  aiCommitPlanSchema,
 } from './src/lib/validations.ts';
 import {
   type AuthRequest,
@@ -61,6 +63,11 @@ import {
   requireManagerOrAdmin,
 } from './src/middleware/auth.ts';
 import { broadcastProjectEvent, setupRealtimeWebSocket } from './src/lib/realtime.ts';
+import {
+  generateExecutiveBrief,
+  generateProjectTaskPlan,
+  generateTaskBreakdown,
+} from './src/lib/ai.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
@@ -150,6 +157,18 @@ async function startServer() {
       res.json(summary);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load dashboard';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // SM3 Intelligence: Executive Brief
+  app.post('/api/ai/executive-brief', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const summary = await getDashboardSummary(req.profile!);
+      const brief = await generateExecutiveBrief(summary, req.profile!);
+      res.json({ brief });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to generate executive brief';
       res.status(500).json({ error: message });
     }
   });
@@ -425,6 +444,103 @@ async function startServer() {
     }
   });
 
+  // SM3 Intelligence: Smart Project Plan Preview & Commit
+  app.post(
+    '/api/projects/:projectId/ai-plan',
+    requireAuth,
+    requireManagerOrAdmin,
+    async (req: AuthRequest, res) => {
+      const projectId = parseId(req.params.projectId);
+      if (!projectId) {
+        res.status(400).json({ error: 'Invalid project ID' });
+        return;
+      }
+      const parsed = aiProjectPlanRequestSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid plan request' });
+        return;
+      }
+      try {
+        const allowed = await canUserAccessProject(req.profile!, projectId);
+        if (!allowed) {
+          res.status(403).json({ error: 'Forbidden' });
+          return;
+        }
+        const [project, existingTasks] = await Promise.all([
+          getProjectById(projectId),
+          listTasksForProject(projectId),
+        ]);
+        if (!project) {
+          res.status(404).json({ error: 'Project not found' });
+          return;
+        }
+        const plan = await generateProjectTaskPlan(project, existingTasks, parsed.data.goal);
+        res.json({ plan });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Failed to generate project plan';
+        res.status(500).json({ error: message });
+      }
+    },
+  );
+
+  app.post(
+    '/api/projects/:projectId/ai-plan/commit',
+    requireAuth,
+    requireManagerOrAdmin,
+    async (req: AuthRequest, res) => {
+      const projectId = parseId(req.params.projectId);
+      if (!projectId) {
+        res.status(400).json({ error: 'Invalid project ID' });
+        return;
+      }
+      const parsed = aiCommitPlanSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid tasks payload' });
+        return;
+      }
+      try {
+        const allowed = await canUserAccessProject(req.profile!, projectId);
+        if (!allowed) {
+          res.status(403).json({ error: 'Forbidden' });
+          return;
+        }
+        const createdTasks = [];
+        for (const item of parsed.data.tasks) {
+          const { task, activity } = await createTaskRecord(req.profile!.id, {
+            projectId,
+            title: item.title,
+            description: item.description ?? null,
+            status: item.status,
+            priority: item.priority,
+            assigneeId: null,
+            dueDate: item.dueDate || null,
+            tags: item.tags,
+            isMilestone: item.isMilestone,
+          });
+          for (const subTitle of item.subtasks) {
+            await createSubtaskRecord(task.id, { title: subTitle, assigneeId: null });
+          }
+          const hydrated = (await getTaskById(task.id)) ?? task;
+          createdTasks.push(hydrated);
+          void broadcastProjectEvent({
+            type: 'task:created',
+            projectId,
+            task: hydrated,
+          });
+          void broadcastProjectEvent({
+            type: 'activity:created',
+            projectId,
+            activity,
+          });
+        }
+        res.status(201).json({ tasks: createdTasks });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Failed to create planned tasks';
+        res.status(500).json({ error: message });
+      }
+    },
+  );
+
   app.post('/api/tasks', requireAuth, async (req: AuthRequest, res) => {
     const parsed = createTaskSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -481,6 +597,33 @@ async function startServer() {
       res.json({ task, subtasks, comments, attachments, activity });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load task details';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // SM3 Intelligence: Task Acceptance Criteria & Subtask Breakdown
+  app.post('/api/tasks/:taskId/ai-breakdown', requireAuth, async (req: AuthRequest, res) => {
+    const taskId = parseId(req.params.taskId);
+    if (!taskId) {
+      res.status(400).json({ error: 'Invalid task ID' });
+      return;
+    }
+    try {
+      const task = await getTaskById(taskId);
+      if (!task) {
+        res.status(404).json({ error: 'Task not found' });
+        return;
+      }
+      const allowed = await canUserAccessProject(req.profile!, task.projectId);
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      const existingSubtasks = await listSubtasksForTask(taskId);
+      const breakdown = await generateTaskBreakdown(task, existingSubtasks);
+      res.json({ breakdown });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to break down task';
       res.status(500).json({ error: message });
     }
   });

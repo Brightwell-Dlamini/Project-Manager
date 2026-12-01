@@ -1,4 +1,5 @@
-import { LockKeyhole, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { motion } from 'motion/react';
+import { LockKeyhole, Moon, ShieldCheck, Sparkles, Sun } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/Primitives';
 import { SM3Logo } from '../ui/SM3Logo';
@@ -14,31 +15,39 @@ export function SignInScreen({
   const { signInWithGoogle, authError, loading } = useAuth();
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center items-center px-4 sm:px-6 py-10 relative">
+    <div className="min-h-screen sm3-canvas flex flex-col justify-center items-center px-4 sm:px-6 py-10 relative">
       <button
         type="button"
         onClick={onToggleTheme}
         aria-label="Toggle color theme"
-        className="absolute top-4 right-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        className="absolute top-4 right-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] text-slate-600 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-slate-800 cursor-pointer"
       >
         {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
       </button>
 
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+        className="sm3-card w-full max-w-md rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-6 sm:p-8"
+      >
         <SM3Logo size="lg" />
 
-        <h1 className="mt-6 font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
+        <p className="mt-6 text-xs font-medium uppercase tracking-[0.1em] text-[#9E721F] dark:text-[#E0B153]">
+          Company Workspace
+        </p>
+        <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
           Sign in to SM3 Flow
         </h1>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-          Internal project tracking, Kanban workflows, and milestone planning for authorized SM3
-          team members.
+          Intelligent project tracking, live Kanban boards, and milestone execution for authorized
+          SM3 Creative Entity team members.
         </p>
 
         {authError && (
           <div
             role="alert"
-            className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+            className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
           >
             {authError}
           </div>
@@ -63,7 +72,11 @@ export function SignInScreen({
           <PWAInstallButton />
         </div>
 
-        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
+        <div className="mt-6 pt-5 border-t border-stone-200/80 dark:border-slate-800 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#C59436] shrink-0" />
+            <span>AI executive briefs, smart task planning, and real-time board sync</span>
+          </div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-slate-400 shrink-0" />
             <span>Role-based access control across Admin, Manager, and Member tiers</span>
@@ -73,7 +86,7 @@ export function SignInScreen({
             <span>First workspace user is provisioned as Administrator automatically</span>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
