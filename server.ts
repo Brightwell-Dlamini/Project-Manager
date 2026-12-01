@@ -1077,10 +1077,16 @@ async function startServer() {
     },
   );
 
+  const server = http.createServer(app);
+  setupRealtimeWebSocket(server);
+
   // Vite dev middleware or production static serving
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1091,9 +1097,6 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
-
-  const server = http.createServer(app);
-  setupRealtimeWebSocket(server);
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SM3 Flow server running on http://0.0.0.0:${PORT}`);

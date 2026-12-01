@@ -12,7 +12,17 @@ interface ClientMeta {
 const connectedClients = new Set<ClientMeta>();
 
 export function setupRealtimeWebSocket(server: HttpServer) {
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (pathname !== '/ws') {
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
 
   wss.on('connection', async (socket, req) => {
     try {
