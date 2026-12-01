@@ -1,0 +1,343 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  CalendarDays,
+  Kanban,
+  List,
+  Pencil,
+  Plus,
+  Users,
+} from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
+import type { Profile, Project, TaskItem, TaskStatus } from '../../types/domain';
+import { Avatar, Button } from '../ui/Primitives';
+import { KanbanBoard } from '../views/KanbanBoard';
+import { TaskListView } from '../views/TaskListView';
+import { TaskCalendarView } from '../views/TaskCalendarView';
+import { TaskFormModal } from '../tasks/TaskFormModal';
+import { ProjectMembersModal } from './ProjectMembersModal';
+
+type ProjectViewTab = 'board' | 'list' | 'calendar';
+
+export function ProjectWorkspace({
+  projectId,
+  currentUser,
+  team,
+  onSelectTask,
+  onEditProject,
+  incomingTaskEvent,
+  onProjectUpdated,
+}: {
+  projectId: number;
+  currentUser: Profile;
+  team: Profile[];
+  onSelectTask: (taskId: number) => void;
+  onEditProject: (project: Project) => void;
+  incomingTaskEvent: {
+    type: 'created' | 'updated' | 'deleted' | 'project_updated';
+    task?: TaskItem;
+    taskId?: number;
+    seq: number;
+  } | null;
+  onProjectUpdated: () => void;
+}) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [viewTab, setViewTab] = useState<ProjectViewTab>('board');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createStatus, setCreateStatus] = useState<TaskStatus>('todo');
+  const [createDueDate, setCreateDueDate] = useState('');
+  const [membersOpen, setMembersOpen] = useState(false);
+
+  const loadWorkspace = useCallback(async () => {
+    try {
+      setError(null);
+      const [projRes, taskRes] = await Promise.all([
+        apiFetch<{ project: Project }>(`/api/projects/${projectId}`),
+        apiFetch<{ tasks: TaskItem[] }>(`/api/projects/${projectId}/tasks`),
+      ]);
+      setProject(projRes.project);
+      setTasks(taskRes.tasks);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load project');
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    setLoading(true);
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  // Idempotent reconciliation of real-time WebSocket events
+  useEffect(() => {
+    if (!incomingTaskEvent) return;
+    if (incomingTaskEvent.type === 'created' && incomingTaskEvent.task) {
+      const t = incomingTaskEvent.task;
+      setTasks((prev) => (prev.some((x) => x.id === t.id) ? prev : [...prev, t]));
+    } else if (incomingTaskEvent.type === 'updated' && incomingTaskEvent.task) {
+      const t = incomingTaskEvent.task;
+      setTasks((prev) => prev.map((x) => (x.id === t.id ? t : x)));
+    } else if (incomingTaskEvent.type === 'deleted' && incomingTaskEvent.taskId) {
+      setTasks((prev) => prev.filter((x) => x.id !== incomingTaskEvent.taskId));
+    } else if (incomingTaskEvent.type === 'project_updated') {
+      void loadWorkspace();
+    }
+  }, [incomingTaskEvent, loadWorkspace]);
+
+  const handleMoveTask = async (
+    taskId: number,
+    nextStatus: TaskStatus,
+    nextPosition: number,
+  ) => {
+    const previous = tasks;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId ? { ...t, status: nextStatus, position: nextPosition } : t,
+      ),
+    );
+    try {
+      const res = await apiFetch<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus, position: nextPosition }),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+    } catch (err) {
+      setTasks(previous);
+      setError(err instanceof Error ? err.message : 'Failed to move task');
+    }
+  };
+
+  const handleStatusChange = async (taskId: number, status: TaskStatus) => {
+    const previous = tasks;
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+    try {
+      const res = await apiFetch<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+    } catch (err) {
+      setTasks(previous);
+      setError(err instanceof Error ? err.message : 'Failed to update status');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+        <div className="h-96 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+      </div>
+    );
+  }
+
+  if (error && !project) {
+    return (
+      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 p-6 text-sm text-red-700 dark:text-red-400">
+        {error}
+      </div>
+    );
+  }
+
+  if (!project) return null;
+
+  const canManage = currentUser.role === 'admin' || currentUser.role === 'manager';
+  const statusMeta = PROJECT_STATUS_META[project.status];
+
+  return (
+    <div className="space-y-6">
+      {/* Project Header */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-100">
+                {project.title}
+              </h2>
+              {project.isArchived && (
+                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                  Archived
+                </span>
+              )}
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <span>{project.department}</span>
+              <span aria-hidden="true"> · </span>
+              <span className={statusMeta.textClass}>{statusMeta.label}</span>
+              {(project.startDate || project.endDate) && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span className="font-mono tabular-nums">
+                    {formatShortDate(project.startDate)} – {formatShortDate(project.endDate)}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex -space-x-1.5 mr-2">
+              {(project.members ?? []).slice(0, 6).map((m) => (
+                <Avatar
+                  key={m.id}
+                  name={m.user?.fullName || m.user?.email || 'Member'}
+                  avatarUrl={m.user?.avatarUrl}
+                  size="sm"
+                />
+              ))}
+            </div>
+
+            {canManage && (
+              <>
+                <Button size="sm" variant="secondary" onClick={() => setMembersOpen(true)}>
+                  <Users className="h-3.5 w-3.5" />
+                  Team ({project.members?.length ?? 0})
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => onEditProject(project)}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              </>
+            )}
+
+            <Button
+              size="sm"
+              onClick={() => {
+                setCreateStatus('todo');
+                setCreateDueDate('');
+                setCreateOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Task
+            </Button>
+          </div>
+        </div>
+
+        {project.description && (
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
+            {project.description}
+          </p>
+        )}
+
+        {/* View Switcher */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/70">
+            <button
+              type="button"
+              onClick={() => setViewTab('board')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+                viewTab === 'board'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+              )}
+            >
+              <Kanban className="h-3.5 w-3.5" />
+              Board
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewTab('list')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+                viewTab === 'list'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+              )}
+            >
+              <List className="h-3.5 w-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewTab('calendar')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
+                viewTab === 'calendar'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+              )}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Calendar
+            </button>
+          </div>
+
+          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
+          </span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      {/* Active View */}
+      {viewTab === 'board' && (
+        <KanbanBoard
+          tasks={tasks}
+          onMoveTask={handleMoveTask}
+          onSelectTask={onSelectTask}
+          onQuickAdd={(status) => {
+            setCreateStatus(status);
+            setCreateDueDate('');
+            setCreateOpen(true);
+          }}
+        />
+      )}
+
+      {viewTab === 'list' && (
+        <TaskListView
+          tasks={tasks}
+          team={team}
+          onSelectTask={onSelectTask}
+          onUpdateStatus={handleStatusChange}
+        />
+      )}
+
+      {viewTab === 'calendar' && (
+        <TaskCalendarView
+          tasks={tasks}
+          onSelectTask={onSelectTask}
+          onAddForDate={(dateStr) => {
+            setCreateStatus('todo');
+            setCreateDueDate(dateStr);
+            setCreateOpen(true);
+          }}
+        />
+      )}
+
+      <TaskFormModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        projectId={project.id}
+        team={team}
+        defaultStatus={createStatus}
+        defaultDueDate={createDueDate}
+        onCreated={(created) => {
+          setTasks((prev) => (prev.some((t) => t.id === created.id) ? prev : [...prev, created]));
+        }}
+      />
+
+      <ProjectMembersModal
+        open={membersOpen}
+        onClose={() => setMembersOpen(false)}
+        project={project}
+        team={team}
+        onUpdated={(updated) => {
+          setProject(updated);
+          onProjectUpdated();
+        }}
+      />
+    </div>
+  );
+}

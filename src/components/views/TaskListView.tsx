@@ -1,0 +1,412 @@
+import { useMemo, useState } from 'react';
+import { ArrowUpDown, ChevronRight, Flag, Search } from 'lucide-react';
+import {
+  formatShortDate,
+  isTaskOverdue,
+  PRIORITY_META,
+  TASK_STATUS_LABEL,
+  cn,
+} from '../../lib/utils';
+import type { Profile, TaskItem, TaskPriority, TaskStatus } from '../../types/domain';
+import { Avatar, Input, Select } from '../ui/Primitives';
+
+type SortField = 'title' | 'status' | 'priority' | 'dueDate' | 'assignee';
+
+const PRIORITY_RANK: Record<TaskPriority, number> = {
+  urgent: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+const STATUS_RANK: Record<TaskStatus, number> = {
+  backlog: 1,
+  todo: 2,
+  in_progress: 3,
+  review: 4,
+  done: 5,
+};
+
+export function TaskListView({
+  tasks,
+  team,
+  showProjectColumn = false,
+  onSelectTask,
+  onUpdateStatus,
+}: {
+  tasks: TaskItem[];
+  team: Profile[];
+  showProjectColumn?: boolean;
+  onSelectTask: (taskId: number) => void;
+  onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>;
+}) {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [priorityFilter, setPriorityFilter] = useState<string>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [sortField, setSortField] = useState<SortField>('dueDate');
+  const [sortAsc, setSortAsc] = useState(true);
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortAsc(!sortAsc);
+    } else {
+      setSortField(field);
+      setSortAsc(true);
+    }
+  };
+
+  const filteredAndSorted = useMemo(() => {
+    const filtered = tasks.filter((t) => {
+      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+      if (assigneeFilter === 'unassigned' && t.assigneeId !== null) return false;
+      if (
+        assigneeFilter !== 'all' &&
+        assigneeFilter !== 'unassigned' &&
+        t.assigneeId !== Number(assigneeFilter)
+      ) {
+        return false;
+      }
+      if (overdueOnly && !isTaskOverdue(t.dueDate, t.status)) return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          (t.projectTitle ?? '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    return filtered.sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'title') cmp = a.title.localeCompare(b.title);
+      else if (sortField === 'status') cmp = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+      else if (sortField === 'priority')
+        cmp = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      else if (sortField === 'assignee') {
+        cmp = (a.assignee?.fullName ?? 'zzz').localeCompare(b.assignee?.fullName ?? 'zzz');
+      } else {
+        cmp = (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99');
+      }
+      return sortAsc ? cmp : -cmp;
+    });
+  }, [tasks, search, statusFilter, priorityFilter, assigneeFilter, overdueOnly, sortField, sortAsc]);
+
+  return (
+    <div className="space-y-4">
+      {/* Filter Toolbar */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="relative lg:col-span-2">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter by title or tag..."
+            className="pl-9"
+          />
+        </div>
+
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="all">All Statuses</option>
+          <option value="backlog">Backlog</option>
+          <option value="todo">To Do</option>
+          <option value="in_progress">In Progress</option>
+          <option value="review">Review</option>
+          <option value="done">Done</option>
+        </Select>
+
+        <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+          <option value="all">All Priorities</option>
+          <option value="urgent">Urgent</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </Select>
+
+        <Select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)}>
+          <option value="all">All Assignees</option>
+          <option value="unassigned">Unassigned</option>
+          {team
+            .filter((m) => m.isActive)
+            .map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.fullName || m.email}
+              </option>
+            ))}
+        </Select>
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-mono tabular-nums">
+          Showing {filteredAndSorted.length} of {tasks.length} tasks
+        </span>
+        <label className="flex items-center gap-2 min-h-[36px] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={overdueOnly}
+            onChange={(e) => setOverdueOnly(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+          />
+          <span>Overdue only</span>
+        </label>
+      </div>
+
+      {/* Mobile Touch Card List (< md) */}
+      <div className="md:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+        {filteredAndSorted.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            No tasks match the active filters.
+          </div>
+        ) : (
+          filteredAndSorted.map((task) => {
+            const priority = PRIORITY_META[task.priority];
+            const overdue = isTaskOverdue(task.dueDate, task.status);
+            return (
+              <div
+                key={task.id}
+                onClick={() => onSelectTask(task.id)}
+                className="p-3.5 space-y-2.5 active:bg-slate-50 dark:active:bg-slate-800/50 cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono tabular-nums">
+                      <span>#{task.id}</span>
+                      {showProjectColumn && task.projectTitle && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-sans truncate text-slate-500 dark:text-slate-400">
+                            {task.projectTitle}
+                          </span>
+                        </>
+                      )}
+                      {task.isMilestone && (
+                        <Flag className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {task.title}
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-slate-400 shrink-0 mt-1" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className={cn('font-medium', priority.textClass)}>{priority.label}</span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={cn(
+                        'font-mono tabular-nums',
+                        overdue && 'font-semibold text-red-600 dark:text-red-400',
+                      )}
+                    >
+                      {formatShortDate(task.dueDate)}
+                    </span>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {task.assignee && (
+                      <Avatar
+                        name={task.assignee.fullName || task.assignee.email}
+                        avatarUrl={task.assignee.avatarUrl}
+                        size="xs"
+                      />
+                    )}
+                    <select
+                      aria-label={`Status for ${task.title}`}
+                      value={task.status}
+                      onChange={(e) =>
+                        void onUpdateStatus(task.id, e.target.value as TaskStatus)
+                      }
+                      className="min-h-[36px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200"
+                    >
+                      {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((st) => (
+                        <option key={st} value={st}>
+                          {TASK_STATUS_LABEL[st]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Data Table (>= md) */}
+      <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <th className="py-2.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('title')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                  >
+                    Task
+                    <ArrowUpDown className="h-3 w-3" />
+                  </button>
+                </th>
+                {showProjectColumn && <th className="py-2.5 px-4">Project</th>}
+                <th className="py-2.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('status')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                  >
+                    Status
+                    <ArrowUpDown className="h-3 w-3" />
+                  </button>
+                </th>
+                <th className="py-2.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('priority')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                  >
+                    Priority
+                    <ArrowUpDown className="h-3 w-3" />
+                  </button>
+                </th>
+                <th className="py-2.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('assignee')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                  >
+                    Assignee
+                    <ArrowUpDown className="h-3 w-3" />
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 text-right">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('dueDate')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                  >
+                    Due Date
+                    <ArrowUpDown className="h-3 w-3" />
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              {filteredAndSorted.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={showProjectColumn ? 6 : 5}
+                    className="py-10 text-center text-xs text-slate-500 dark:text-slate-400"
+                  >
+                    No tasks match the active filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredAndSorted.map((task) => {
+                  const priority = PRIORITY_META[task.priority];
+                  const overdue = isTaskOverdue(task.dueDate, task.status);
+                  return (
+                    <tr
+                      key={task.id}
+                      onClick={() => onSelectTask(task.id)}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                    >
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                            #{task.id}
+                          </span>
+                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                            {task.title}
+                          </span>
+                          {task.isMilestone && (
+                            <Flag
+                              className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+                              aria-label="Milestone"
+                            />
+                          )}
+                        </div>
+                        {task.tags.length > 0 && (
+                          <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {task.tags.join(' · ')}
+                          </div>
+                        )}
+                      </td>
+
+                      {showProjectColumn && (
+                        <td className="py-2.5 px-4 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {task.projectTitle}
+                        </td>
+                      )}
+
+                      <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
+                        <select
+                          aria-label={`Status for ${task.title}`}
+                          value={task.status}
+                          onChange={(e) =>
+                            void onUpdateStatus(task.id, e.target.value as TaskStatus)
+                          }
+                          className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200 cursor-pointer"
+                        >
+                          {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((st) => (
+                            <option key={st} value={st}>
+                              {TASK_STATUS_LABEL[st]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <span className={cn('text-xs font-medium', priority.textClass)}>
+                          {priority.label}
+                        </span>
+                      </td>
+
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        {task.assignee ? (
+                          <div className="flex items-center gap-2">
+                            <Avatar
+                              name={task.assignee.fullName || task.assignee.email}
+                              avatarUrl={task.assignee.avatarUrl}
+                              size="xs"
+                            />
+                            <span className="text-xs text-slate-700 dark:text-slate-300">
+                              {task.assignee.fullName || task.assignee.email}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">Unassigned</span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap font-mono text-xs tabular-nums">
+                        <span
+                          className={cn(
+                            overdue
+                              ? 'font-semibold text-red-600 dark:text-red-400'
+                              : 'text-slate-500 dark:text-slate-400',
+                          )}
+                        >
+                          {formatShortDate(task.dueDate)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

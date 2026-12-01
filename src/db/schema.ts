@@ -1,0 +1,268 @@
+import { relations } from 'drizzle-orm';
+import {
+  boolean,
+  doublePrecision,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+export const userRoleEnum = pgEnum('user_role', ['admin', 'manager', 'member']);
+export const projectStatusEnum = pgEnum('project_status', ['active', 'on_hold', 'completed']);
+export const taskPriorityEnum = pgEnum('task_priority', ['low', 'medium', 'high', 'urgent']);
+export const taskStatusEnum = pgEnum('task_status', [
+  'backlog',
+  'todo',
+  'in_progress',
+  'review',
+  'done',
+]);
+
+export const workspaceSettings = pgTable('workspace_settings', {
+  id: serial('id').primaryKey(),
+  companyName: text('company_name').notNull().default('Meridian Corp'),
+  requireInvite: boolean('require_invite').notNull().default(false),
+  allowedDomains: jsonb('allowed_domains').$type<string[]>().notNull().default([]),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const profiles = pgTable('profiles', {
+  id: serial('id').primaryKey(),
+  uid: text('uid').notNull().unique(),
+  email: text('email').notNull().unique(),
+  fullName: text('full_name').notNull().default(''),
+  avatarUrl: text('avatar_url'),
+  department: text('department').notNull().default('Engineering'),
+  role: userRoleEnum('role').notNull().default('member'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const invitations = pgTable('invitations', {
+  id: serial('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  role: userRoleEnum('role').notNull().default('member'),
+  department: text('department').notNull().default('General'),
+  invitedById: integer('invited_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+  acceptedAt: timestamp('accepted_at'),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const projects = pgTable('projects', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  description: text('description'),
+  department: text('department').notNull().default('General'),
+  status: projectStatusEnum('status').notNull().default('active'),
+  isArchived: boolean('is_archived').notNull().default(false),
+  archivedAt: timestamp('archived_at'),
+  startDate: text('start_date'),
+  endDate: text('end_date'),
+  createdById: integer('created_by_id')
+    .references(() => profiles.id, { onDelete: 'restrict' })
+    .notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const projectMembers = pgTable(
+  'project_members',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .references(() => projects.id, { onDelete: 'cascade' })
+      .notNull(),
+    userId: integer('user_id')
+      .references(() => profiles.id, { onDelete: 'cascade' })
+      .notNull(),
+    projectRole: text('project_role').notNull().default('contributor'),
+    assignedById: integer('assigned_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('project_members_project_user_idx').on(table.projectId, table.userId)],
+);
+
+export const tasks = pgTable('tasks', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  status: taskStatusEnum('status').notNull().default('todo'),
+  priority: taskPriorityEnum('priority').notNull().default('medium'),
+  position: doublePrecision('position').notNull().default(1000),
+  assigneeId: integer('assignee_id').references(() => profiles.id, { onDelete: 'set null' }),
+  reporterId: integer('reporter_id')
+    .references(() => profiles.id, { onDelete: 'restrict' })
+    .notNull(),
+  dueDate: text('due_date'),
+  tags: jsonb('tags').$type<string[]>().notNull().default([]),
+  isMilestone: boolean('is_milestone').notNull().default(false),
+  completedAt: timestamp('completed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const subtasks = pgTable('subtasks', {
+  id: serial('id').primaryKey(),
+  taskId: integer('task_id')
+    .references(() => tasks.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  isCompleted: boolean('is_completed').notNull().default(false),
+  position: integer('position').notNull().default(0),
+  assigneeId: integer('assignee_id').references(() => profiles.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const taskAttachments = pgTable('task_attachments', {
+  id: serial('id').primaryKey(),
+  taskId: integer('task_id')
+    .references(() => tasks.id, { onDelete: 'cascade' })
+    .notNull(),
+  projectId: integer('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  uploadedById: integer('uploaded_by_id')
+    .references(() => profiles.id, { onDelete: 'cascade' })
+    .notNull(),
+  fileName: text('file_name').notNull(),
+  storageName: text('storage_name').notNull().unique(),
+  fileSize: integer('file_size').notNull(),
+  mimeType: text('mime_type').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const taskComments = pgTable('task_comments', {
+  id: serial('id').primaryKey(),
+  taskId: integer('task_id')
+    .references(() => tasks.id, { onDelete: 'cascade' })
+    .notNull(),
+  authorId: integer('author_id')
+    .references(() => profiles.id, { onDelete: 'cascade' })
+    .notNull(),
+  body: text('body').notNull(),
+  mentionedUserIds: jsonb('mentioned_user_ids').$type<number[]>().notNull().default([]),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const activityLogs = pgTable('activity_logs', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  taskId: integer('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
+  actorId: integer('actor_id').references(() => profiles.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  changes: jsonb('changes').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// Relations
+export const profilesRelations = relations(profiles, ({ many }) => ({
+  createdProjects: many(projects),
+  projectMemberships: many(projectMembers),
+  assignedTasks: many(tasks, { relationName: 'taskAssignee' }),
+  reportedTasks: many(tasks, { relationName: 'taskReporter' }),
+  comments: many(taskComments),
+}));
+
+export const projectsRelations = relations(projects, ({ one, many }) => ({
+  creator: one(profiles, {
+    fields: [projects.createdById],
+    references: [profiles.id],
+  }),
+  members: many(projectMembers),
+  tasks: many(tasks),
+  activityLogs: many(activityLogs),
+}));
+
+export const projectMembersRelations = relations(projectMembers, ({ one }) => ({
+  project: one(projects, {
+    fields: [projectMembers.projectId],
+    references: [projects.id],
+  }),
+  user: one(profiles, {
+    fields: [projectMembers.userId],
+    references: [profiles.id],
+  }),
+}));
+
+export const tasksRelations = relations(tasks, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [tasks.projectId],
+    references: [projects.id],
+  }),
+  assignee: one(profiles, {
+    fields: [tasks.assigneeId],
+    references: [profiles.id],
+    relationName: 'taskAssignee',
+  }),
+  reporter: one(profiles, {
+    fields: [tasks.reporterId],
+    references: [profiles.id],
+    relationName: 'taskReporter',
+  }),
+  subtasks: many(subtasks),
+  attachments: many(taskAttachments),
+  comments: many(taskComments),
+  activityLogs: many(activityLogs),
+}));
+
+export const subtasksRelations = relations(subtasks, ({ one }) => ({
+  task: one(tasks, {
+    fields: [subtasks.taskId],
+    references: [tasks.id],
+  }),
+  assignee: one(profiles, {
+    fields: [subtasks.assigneeId],
+    references: [profiles.id],
+  }),
+}));
+
+export const taskAttachmentsRelations = relations(taskAttachments, ({ one }) => ({
+  task: one(tasks, {
+    fields: [taskAttachments.taskId],
+    references: [tasks.id],
+  }),
+  uploader: one(profiles, {
+    fields: [taskAttachments.uploadedById],
+    references: [profiles.id],
+  }),
+}));
+
+export const taskCommentsRelations = relations(taskComments, ({ one }) => ({
+  task: one(tasks, {
+    fields: [taskComments.taskId],
+    references: [tasks.id],
+  }),
+  author: one(profiles, {
+    fields: [taskComments.authorId],
+    references: [profiles.id],
+  }),
+}));
+
+export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
+  project: one(projects, {
+    fields: [activityLogs.projectId],
+    references: [projects.id],
+  }),
+  task: one(tasks, {
+    fields: [activityLogs.taskId],
+    references: [tasks.id],
+  }),
+  actor: one(profiles, {
+    fields: [activityLogs.actorId],
+    references: [profiles.id],
+  }),
+}));
