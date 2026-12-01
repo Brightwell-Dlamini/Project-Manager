@@ -20,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CheckSquare, Flag, MessageSquare, Paperclip, Plus } from 'lucide-react';
+import { Check, CheckSquare, Flag, MessageSquare, Paperclip, Plus } from 'lucide-react';
 import {
   formatShortDate,
   isTaskOverdue,
@@ -43,11 +43,13 @@ const COLUMN_ACCENT: Record<TaskStatus, string> = {
 export function KanbanBoard({
   tasks,
   onMoveTask,
+  onToggleDone,
   onSelectTask,
   onQuickAdd,
 }: {
   tasks: TaskItem[];
   onMoveTask: (taskId: number, nextStatus: TaskStatus, nextPosition: number) => Promise<void>;
+  onToggleDone?: (task: TaskItem) => void;
   onSelectTask: (taskId: number) => void;
   onQuickAdd: (status: TaskStatus) => void;
 }) {
@@ -194,6 +196,7 @@ export function KanbanBoard({
                 tasks={colTasks}
                 isOver={overStatus === col.id}
                 onSelectTask={onSelectTask}
+                onToggleDone={onToggleDone}
                 onQuickAdd={() => onQuickAdd(col.id)}
               />
             </div>
@@ -214,6 +217,7 @@ function KanbanColumn({
   tasks,
   isOver,
   onSelectTask,
+  onToggleDone,
   onQuickAdd,
 }: {
   id: TaskStatus;
@@ -221,6 +225,7 @@ function KanbanColumn({
   tasks: TaskItem[];
   isOver: boolean;
   onSelectTask: (taskId: number) => void;
+  onToggleDone?: (task: TaskItem) => void;
   onQuickAdd: () => void;
 }) {
   const { setNodeRef } = useDroppable({ id: `col:${id}` });
@@ -265,6 +270,7 @@ function KanbanColumn({
                 <SortableKanbanCard
                   key={task.id}
                   task={task}
+                  onToggleDone={onToggleDone}
                   onClick={() => onSelectTask(task.id)}
                 />
               ))
@@ -278,9 +284,11 @@ function KanbanColumn({
 
 function SortableKanbanCard({
   task,
+  onToggleDone,
   onClick,
 }: {
   task: TaskItem;
+  onToggleDone?: (task: TaskItem) => void;
   onClick: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -295,17 +303,19 @@ function SortableKanbanCard({
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <KanbanCardVisual task={task} onClick={onClick} />
+      <KanbanCardVisual task={task} onToggleDone={onToggleDone} onClick={onClick} />
     </div>
   );
 }
 
 function KanbanCardVisual({
   task,
+  onToggleDone,
   onClick,
   isOverlay = false,
 }: {
   task: TaskItem;
+  onToggleDone?: (task: TaskItem) => void;
   onClick?: () => void;
   isOverlay?: boolean;
 }) {
@@ -314,17 +324,39 @@ function KanbanCardVisual({
   const subTotal = task.subtaskCount ?? 0;
   const subDone = task.completedSubtaskCount ?? 0;
   const subPct = subTotal > 0 ? Math.round((subDone / subTotal) * 100) : 0;
+  const isDone = task.status === 'done';
 
   return (
     <div
       onClick={onClick}
       className={cn(
-        'sm3-card rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3.5 space-y-2.5 select-none cursor-grab active:cursor-grabbing hover:border-stone-300 dark:hover:border-slate-700 transition-all duration-150',
+        'sm3-card group rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3.5 space-y-2.5 select-none cursor-grab active:cursor-grabbing hover:border-stone-300 dark:hover:border-slate-700 transition-all duration-150',
         isOverlay && 'shadow-2xl ring-1 ring-[#C59436]/50 rotate-[0.5deg]',
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="font-mono text-[11px] text-slate-400 tabular-nums">#{task.id}</span>
+        <div className="flex items-center gap-2">
+          {onToggleDone && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleDone(task);
+              }}
+              aria-label={isDone ? `Reopen ${task.title}` : `Mark ${task.title} complete`}
+              className={cn(
+                'h-4 w-4 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                isDone
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'border-stone-300 dark:border-slate-600 text-transparent hover:border-[#C59436] hover:text-[#C59436]',
+              )}
+            >
+              <Check className="h-2.5 w-2.5" />
+            </button>
+          )}
+          <span className="font-mono text-[11px] text-slate-400 tabular-nums">#{task.id}</span>
+        </div>
         {task.isMilestone && (
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9E721F] dark:text-[#E0B153]">
             <Flag className="h-3 w-3" />
@@ -333,7 +365,14 @@ function KanbanCardVisual({
         )}
       </div>
 
-      <h4 className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug">
+      <h4
+        className={cn(
+          'text-sm font-medium leading-snug',
+          isDone
+            ? 'line-through text-slate-400 dark:text-slate-500'
+            : 'text-slate-900 dark:text-slate-100',
+        )}
+      >
         {task.title}
       </h4>
 

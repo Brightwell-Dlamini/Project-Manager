@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpDown, ChevronRight, Flag, Search } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronRight, Flag, Search } from 'lucide-react';
 import {
   formatShortDate,
   isTaskOverdue,
@@ -9,8 +9,10 @@ import {
 } from '../../lib/utils';
 import type { Profile, TaskItem, TaskPriority, TaskStatus } from '../../types/domain';
 import { Avatar, Input, Select } from '../ui/Primitives';
+import { PrioritySignal } from '../ui/DataViz';
 
 type SortField = 'title' | 'status' | 'priority' | 'dueDate' | 'assignee';
+type QuickView = 'all' | 'open' | 'overdue' | 'milestones';
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
   urgent: 4,
@@ -40,11 +42,11 @@ export function TaskListView({
   onSelectTask: (taskId: number) => void;
   onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>;
 }) {
+  const [quickView, setQuickView] = useState<QuickView>('all');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
-  const [overdueOnly, setOverdueOnly] = useState(false);
   const [sortField, setSortField] = useState<SortField>('dueDate');
   const [sortAsc, setSortAsc] = useState(true);
 
@@ -59,6 +61,9 @@ export function TaskListView({
 
   const filteredAndSorted = useMemo(() => {
     const filtered = tasks.filter((t) => {
+      if (quickView === 'open' && t.status === 'done') return false;
+      if (quickView === 'overdue' && !isTaskOverdue(t.dueDate, t.status)) return false;
+      if (quickView === 'milestones' && !t.isMilestone) return false;
       if (statusFilter !== 'all' && t.status !== statusFilter) return false;
       if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
       if (assigneeFilter === 'unassigned' && t.assigneeId !== null) return false;
@@ -69,7 +74,6 @@ export function TaskListView({
       ) {
         return false;
       }
-      if (overdueOnly && !isTaskOverdue(t.dueDate, t.status)) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         return (
@@ -94,10 +98,42 @@ export function TaskListView({
       }
       return sortAsc ? cmp : -cmp;
     });
-  }, [tasks, search, statusFilter, priorityFilter, assigneeFilter, overdueOnly, sortField, sortAsc]);
+  }, [tasks, quickView, search, statusFilter, priorityFilter, assigneeFilter, sortField, sortAsc]);
+
+  const quickTabs: Array<{ id: QuickView; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'open', label: 'Open' },
+    { id: 'overdue', label: 'Overdue' },
+    { id: 'milestones', label: 'Milestones' },
+  ];
 
   return (
     <div className="space-y-4">
+      {/* Quick View Tabs + Filters */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-900 border border-stone-200/80 dark:border-slate-800 overflow-x-auto w-fit">
+          {quickTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setQuickView(tab.id)}
+              className={cn(
+                'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                quickView === tab.id
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          Showing {filteredAndSorted.length} of {tasks.length} tasks
+        </span>
+      </div>
+
       {/* Filter Toolbar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="relative lg:col-span-2">
@@ -105,7 +141,7 @@ export function TaskListView({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by title or tag..."
+            placeholder="Filter by title, project, or tag..."
             className="pl-9"
           />
         </div>
@@ -140,23 +176,8 @@ export function TaskListView({
         </Select>
       </div>
 
-      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-        <span className="font-mono tabular-nums">
-          Showing {filteredAndSorted.length} of {tasks.length} tasks
-        </span>
-        <label className="flex items-center gap-2 min-h-[36px] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={overdueOnly}
-            onChange={(e) => setOverdueOnly(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-          />
-          <span>Overdue only</span>
-        </label>
-      </div>
-
       {/* Mobile Touch Card List (< md) */}
-      <div className="md:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="md:hidden sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] divide-y divide-stone-100 dark:divide-slate-800">
         {filteredAndSorted.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
             No tasks match the active filters.
@@ -165,38 +186,67 @@ export function TaskListView({
           filteredAndSorted.map((task) => {
             const priority = PRIORITY_META[task.priority];
             const overdue = isTaskOverdue(task.dueDate, task.status);
+            const isDone = task.status === 'done';
             return (
               <div
                 key={task.id}
                 onClick={() => onSelectTask(task.id)}
-                className="p-3.5 space-y-2.5 active:bg-slate-50 dark:active:bg-slate-800/50 cursor-pointer"
+                className="p-3.5 space-y-2.5 active:bg-stone-50 dark:active:bg-slate-800/50 cursor-pointer"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono tabular-nums">
-                      <span>#{task.id}</span>
-                      {showProjectColumn && task.projectTitle && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-sans truncate text-slate-500 dark:text-slate-400">
-                            {task.projectTitle}
-                          </span>
-                        </>
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onUpdateStatus(task.id, isDone ? 'todo' : 'done');
+                      }}
+                      aria-label={isDone ? `Reopen ${task.title}` : `Mark ${task.title} complete`}
+                      className={cn(
+                        'mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center transition-colors shrink-0 cursor-pointer',
+                        isDone
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-stone-300 dark:border-slate-600 text-transparent',
                       )}
-                      {task.isMilestone && (
-                        <Flag className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {task.title}
+                    >
+                      <Check className="h-3 w-3" />
+                    </button>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono tabular-nums">
+                        <span>#{task.id}</span>
+                        {showProjectColumn && task.projectTitle && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-sans truncate text-slate-500 dark:text-slate-400">
+                              {task.projectTitle}
+                            </span>
+                          </>
+                        )}
+                        {task.isMilestone && (
+                          <Flag className="h-3 w-3 text-[#C59436] shrink-0" />
+                        )}
+                      </div>
+                      <div
+                        className={cn(
+                          'mt-0.5 text-sm font-medium',
+                          isDone
+                            ? 'line-through text-slate-400 dark:text-slate-500'
+                            : 'text-slate-900 dark:text-slate-100',
+                        )}
+                      >
+                        {task.title}
+                      </div>
                     </div>
                   </div>
                   <ChevronRight className="h-4 w-4 text-slate-400 shrink-0 mt-1" />
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 pl-7">
                   <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span className={cn('font-medium', priority.textClass)}>{priority.label}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <PrioritySignal priority={task.priority} />
+                      <span className={cn('font-medium', priority.textClass)}>{priority.label}</span>
+                    </span>
                     <span aria-hidden="true">·</span>
                     <span
                       className={cn(
@@ -225,7 +275,7 @@ export function TaskListView({
                       onChange={(e) =>
                         void onUpdateStatus(task.id, e.target.value as TaskStatus)
                       }
-                      className="min-h-[36px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200"
+                      className="min-h-[36px] rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200"
                     >
                       {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((st) => (
                         <option key={st} value={st}>
@@ -242,11 +292,11 @@ export function TaskListView({
       </div>
 
       {/* Desktop Data Table (>= md) */}
-      <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="hidden md:block sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-stone-200/80 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <th className="py-2.5 px-4">
                   <button
                     type="button"
@@ -300,7 +350,7 @@ export function TaskListView({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+            <tbody className="divide-y divide-stone-100 dark:divide-slate-800/80 text-sm">
               {filteredAndSorted.length === 0 ? (
                 <tr>
                   <td
@@ -314,30 +364,57 @@ export function TaskListView({
                 filteredAndSorted.map((task) => {
                   const priority = PRIORITY_META[task.priority];
                   const overdue = isTaskOverdue(task.dueDate, task.status);
+                  const isDone = task.status === 'done';
                   return (
                     <tr
                       key={task.id}
                       onClick={() => onSelectTask(task.id)}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                      className="hover:bg-stone-50/80 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
                     >
                       <td className="py-2.5 px-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onUpdateStatus(task.id, isDone ? 'todo' : 'done');
+                            }}
+                            aria-label={isDone ? `Reopen ${task.title}` : `Mark ${task.title} complete`}
+                            className={cn(
+                              'h-4 w-4 rounded-full border flex items-center justify-center transition-colors shrink-0 cursor-pointer',
+                              isDone
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-stone-300 dark:border-slate-600 text-transparent hover:border-[#C59436] hover:text-[#C59436]',
+                            )}
+                          >
+                            <Check className="h-2.5 w-2.5" />
+                          </button>
                           <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
                             #{task.id}
                           </span>
-                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                          <span
+                            className={cn(
+                              'font-medium',
+                              isDone
+                                ? 'line-through text-slate-400 dark:text-slate-500'
+                                : 'text-slate-900 dark:text-slate-100',
+                            )}
+                          >
                             {task.title}
                           </span>
                           {task.isMilestone && (
                             <Flag
-                              className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+                              className="h-3.5 w-3.5 text-[#C59436] shrink-0"
                               aria-label="Milestone"
                             />
                           )}
                         </div>
-                        {task.tags.length > 0 && (
-                          <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                            {task.tags.join(' · ')}
+                        {(task.tags.length > 0 || (task.subtaskCount ?? 0) > 0) && (
+                          <div className="mt-0.5 pl-6 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                            {(task.subtaskCount ?? 0) > 0 &&
+                              `${task.completedSubtaskCount ?? 0}/${task.subtaskCount} subtasks`}
+                            {(task.subtaskCount ?? 0) > 0 && task.tags.length > 0 ? ' · ' : ''}
+                            <span className="font-sans">{task.tags.join(' · ')}</span>
                           </div>
                         )}
                       </td>
@@ -355,7 +432,7 @@ export function TaskListView({
                           onChange={(e) =>
                             void onUpdateStatus(task.id, e.target.value as TaskStatus)
                           }
-                          className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200 cursor-pointer"
+                          className="rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200 cursor-pointer"
                         >
                           {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((st) => (
                             <option key={st} value={st}>
@@ -366,8 +443,11 @@ export function TaskListView({
                       </td>
 
                       <td className="py-2.5 px-4 whitespace-nowrap">
-                        <span className={cn('text-xs font-medium', priority.textClass)}>
-                          {priority.label}
+                        <span className="inline-flex items-center gap-1.5">
+                          <PrioritySignal priority={task.priority} />
+                          <span className={cn('text-xs font-medium', priority.textClass)}>
+                            {priority.label}
+                          </span>
                         </span>
                       </td>
 

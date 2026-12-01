@@ -4,6 +4,7 @@ import type {
   AITaskBreakdown,
   DashboardSummary,
   ExecutiveBrief,
+  MyFocusPlan,
   Profile,
   Project,
   Subtask,
@@ -238,6 +239,83 @@ export async function generateTaskBreakdown(
       improvedDescription: parsed.improvedDescription || task.description || '',
       subtasks: Array.isArray(parsed.subtasks) ? parsed.subtasks.slice(0, 6) : [],
       priorityAdvice: parsed.priorityAdvice || '',
+    };
+  } catch (error) {
+    throw formatAiError(error);
+  }
+}
+
+export async function generateMyFocusPlan(
+  tasks: TaskItem[],
+  user: Profile,
+): Promise<MyFocusPlan> {
+  const openTasks = tasks.filter((t) => t.status !== 'done');
+  if (openTasks.length === 0) {
+    return {
+      summary: 'Your queue is completely clear — no open tasks currently assigned.',
+      focusSequence: [],
+      watchout: 'Review project boards to pick up upcoming deliverables.',
+    };
+  }
+
+  const ai = getClient();
+  const today = new Date().toISOString().slice(0, 10);
+
+  const contextPayload = {
+    today,
+    assignee: { name: user.fullName, department: user.department, role: user.role },
+    openTasks: openTasks.slice(0, 25).map((t) => ({
+      taskId: t.id,
+      title: t.title,
+      project: t.projectTitle ?? '',
+      priority: t.priority,
+      status: t.status,
+      dueDate: t.dueDate,
+      isMilestone: t.isMilestone,
+      subtasksRemaining: (t.subtaskCount ?? 0) - (t.completedSubtaskCount ?? 0),
+    })),
+  };
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `Prioritize the top 3-4 tasks this teammate should tackle today based strictly on urgency, overdue dates, milestones, and current status:\n${JSON.stringify(contextPayload)}`,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        systemInstruction:
+          'You are a thoughtful productivity coach for SM3 Flow. Only reference taskId and title values that exist in openTasks. Keep summary under 22 words, focusSequence to 3-4 ordered items with concise reasons, and watchout to 1 short sentence.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            focusSequence: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  taskId: { type: Type.INTEGER },
+                  title: { type: Type.STRING },
+                  reason: { type: Type.STRING },
+                },
+                required: ['taskId', 'title', 'reason'],
+              },
+            },
+            watchout: { type: Type.STRING },
+          },
+          required: ['summary', 'focusSequence', 'watchout'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as MyFocusPlan;
+    const validIds = new Set(openTasks.map((t) => t.id));
+    return {
+      summary: parsed.summary || 'Prioritized sequence for your active workload.',
+      focusSequence: Array.isArray(parsed.focusSequence)
+        ? parsed.focusSequence.filter((item) => validIds.has(item.taskId)).slice(0, 4)
+        : [],
+      watchout: parsed.watchout || '',
     };
   } catch (error) {
     throw formatAiError(error);

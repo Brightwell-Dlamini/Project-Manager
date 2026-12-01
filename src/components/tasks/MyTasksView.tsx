@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, List } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import { ArrowRight, CalendarDays, List, Loader2, Sparkles } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { cn } from '../../lib/utils';
-import type { Profile, TaskItem, TaskStatus } from '../../types/domain';
+import { cn, isTaskOverdue } from '../../lib/utils';
+import type { MyFocusPlan, Profile, TaskItem, TaskStatus } from '../../types/domain';
+import { Button } from '../ui/Primitives';
+import { CompletionRing } from '../ui/DataViz';
 import { TaskListView } from '../views/TaskListView';
 import { TaskCalendarView } from '../views/TaskCalendarView';
 
@@ -19,6 +22,10 @@ export function MyTasksView({
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [focusPlan, setFocusPlan] = useState<MyFocusPlan | null>(null);
+  const [focusLoading, setFocusLoading] = useState(false);
+  const [focusError, setFocusError] = useState<string | null>(null);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -50,56 +57,185 @@ export function MyTasksView({
     }
   };
 
+  const handleGenerateFocus = async () => {
+    setFocusLoading(true);
+    setFocusError(null);
+    try {
+      const res = await apiFetch<{ focus: MyFocusPlan }>('/api/ai/my-focus', {
+        method: 'POST',
+      });
+      setFocusPlan(res.focus);
+    } catch (err) {
+      setFocusError(err instanceof Error ? err.message : 'Failed to generate focus plan');
+    } finally {
+      setFocusLoading(false);
+    }
+  };
+
+  const stats = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const total = tasks.length;
+    const done = tasks.filter((t) => t.status === 'done').length;
+    const open = total - done;
+    const overdue = tasks.filter((t) => isTaskOverdue(t.dueDate, t.status)).length;
+    const dueToday = tasks.filter((t) => t.status !== 'done' && t.dueDate === today).length;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    return { total, done, open, overdue, dueToday, pct };
+  }, [tasks]);
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Assigned to You
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Your active deliverables and deadlines across all company projects
-          </p>
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="space-y-6"
+    >
+      {/* Personal Focus Summary Strip */}
+      <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <CompletionRing percentage={stats.pct} size={58} strokeWidth={5} label="Done" />
+          <div>
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+              Assigned to You
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              {stats.open} open · {stats.dueToday} due today
+              {stats.overdue > 0 ? (
+                <span className="text-red-600 dark:text-red-400 font-semibold">
+                  {' '}
+                  · {stats.overdue} overdue
+                </span>
+              ) : null}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setMode('list')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
-              mode === 'list'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                : 'text-slate-600 dark:text-slate-400',
-            )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            size="sm"
+            variant="accent"
+            disabled={focusLoading || loading}
+            onClick={handleGenerateFocus}
           >
-            <List className="h-3.5 w-3.5" />
-            List
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('calendar')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer',
-              mode === 'calendar'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                : 'text-slate-600 dark:text-slate-400',
+            {focusLoading ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Prioritizing...
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5" />
+                {focusPlan ? 'Refresh Focus' : 'Daily Focus Plan'}
+              </>
             )}
-          >
-            <CalendarDays className="h-3.5 w-3.5" />
-            Calendar
-          </button>
+          </Button>
+
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-900 border border-stone-200/80 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setMode('list')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer',
+                mode === 'list'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 dark:text-slate-400',
+              )}
+            >
+              <List className="h-3.5 w-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('calendar')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer',
+                mode === 'calendar'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 dark:text-slate-400',
+              )}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Calendar
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* AI Daily Focus Sequence */}
+      {(focusPlan || focusError) && (
+        <motion.section
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="sm3-card rounded-2xl border border-[#C59436]/40 bg-gradient-to-br from-[#FFFDF8] to-white dark:from-[#16181E] dark:to-[#11161F] p-5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#B88424] dark:text-[#E0B153]" />
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Recommended Focus Sequence
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFocusPlan(null)}
+              className="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+
+          {focusError ? (
+            <p className="text-xs text-red-700 dark:text-red-400">{focusError}</p>
+          ) : focusPlan ? (
+            <>
+              <p className="text-sm text-slate-700 dark:text-slate-300">{focusPlan.summary}</p>
+              {focusPlan.focusSequence.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+                  {focusPlan.focusSequence.map((item, idx) => (
+                    <button
+                      key={item.taskId}
+                      type="button"
+                      onClick={() => onSelectTask(item.taskId)}
+                      className="rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3.5 text-left hover:border-[#C59436] transition-colors cursor-pointer flex flex-col justify-between gap-2"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#9E721F] dark:text-[#E0B153]">
+                          <span>STEP 0{idx + 1}</span>
+                          <span>#{item.taskId}</span>
+                        </div>
+                        <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
+                          {item.title}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+                          {item.reason}
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Open task
+                        <ArrowRight className="h-3 w-3" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {focusPlan.watchout && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+                  {focusPlan.watchout}
+                </p>
+              )}
+            </>
+          ) : null}
+        </motion.section>
+      )}
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="h-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+        <div className="h-64 rounded-2xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] animate-pulse" />
       ) : mode === 'list' ? (
         <TaskListView
           tasks={tasks}
@@ -111,6 +247,6 @@ export function MyTasksView({
       ) : (
         <TaskCalendarView tasks={tasks} onSelectTask={onSelectTask} />
       )}
-    </div>
+    </motion.div>
   );
 }

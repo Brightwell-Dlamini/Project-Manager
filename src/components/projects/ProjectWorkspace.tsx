@@ -5,13 +5,15 @@ import {
   List,
   Pencil,
   Plus,
+  Search,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
 import type { Profile, Project, TaskItem, TaskStatus } from '../../types/domain';
-import { Avatar, Button } from '../ui/Primitives';
+import { Avatar, Button, Input, Select } from '../ui/Primitives';
 import { CompletionRing, PipelineDistributionBar } from '../ui/DataViz';
 import { KanbanBoard } from '../views/KanbanBoard';
 import { TaskListView } from '../views/TaskListView';
@@ -50,6 +52,10 @@ export function ProjectWorkspace({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [quickSearch, setQuickSearch] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+
   const [createOpen, setCreateOpen] = useState(false);
   const [createStatus, setCreateStatus] = useState<TaskStatus>('todo');
   const [createDueDate, setCreateDueDate] = useState('');
@@ -74,6 +80,9 @@ export function ProjectWorkspace({
 
   useEffect(() => {
     setLoading(true);
+    setQuickSearch('');
+    setAssigneeFilter('all');
+    setPriorityFilter('all');
     void loadWorkspace();
   }, [loadWorkspace]);
 
@@ -92,6 +101,32 @@ export function ProjectWorkspace({
       void loadWorkspace();
     }
   }, [incomingTaskEvent, loadWorkspace]);
+
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (assigneeFilter === 'unassigned' && t.assigneeId !== null) return false;
+      if (
+        assigneeFilter !== 'all' &&
+        assigneeFilter !== 'unassigned' &&
+        t.assigneeId !== Number(assigneeFilter)
+      ) {
+        return false;
+      }
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+      if (quickSearch.trim()) {
+        const q = quickSearch.trim().toLowerCase();
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          (t.assignee?.fullName ?? '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [tasks, quickSearch, assigneeFilter, priorityFilter]);
+
+  const hasActiveFilters =
+    Boolean(quickSearch.trim()) || assigneeFilter !== 'all' || priorityFilter !== 'all';
 
   const pipelineCounts = useMemo(() => {
     const counts: Record<TaskStatus, number> = {
@@ -171,7 +206,7 @@ export function ProjectWorkspace({
   const statusMeta = PROJECT_STATUS_META[project.status];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Project Header & Live Pipeline Strip */}
       <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -255,53 +290,109 @@ export function ProjectWorkspace({
 
         <PipelineDistributionBar counts={pipelineCounts} compact />
 
-        {/* View Switcher */}
-        <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80">
-            <button
-              type="button"
-              onClick={() => setViewTab('board')}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                viewTab === 'board'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-              )}
-            >
-              <Kanban className="h-3.5 w-3.5" />
-              Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewTab('list')}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                viewTab === 'list'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-              )}
-            >
-              <List className="h-3.5 w-3.5" />
-              List
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewTab('calendar')}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                viewTab === 'calendar'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-              )}
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              Calendar
-            </button>
+        {/* View Switcher & Board/Calendar Cross-Filters */}
+        <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80">
+              <button
+                type="button"
+                onClick={() => setViewTab('board')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
+                  viewTab === 'board'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+                )}
+              >
+                <Kanban className="h-3.5 w-3.5" />
+                Board
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('list')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
+                  viewTab === 'list'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('calendar')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
+                  viewTab === 'calendar'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+                )}
+              >
+                <CalendarDays className="h-3.5 w-3.5" />
+                Calendar
+              </button>
+            </div>
+
+            <span className="lg:hidden font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {filteredTasks.length}/{tasks.length}
+            </span>
           </div>
 
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
-          </span>
+          {viewTab !== 'list' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:w-48">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  value={quickSearch}
+                  onChange={(e) => setQuickSearch(e.target.value)}
+                  placeholder="Filter board..."
+                  className="pl-8 min-h-[36px] sm:min-h-[34px] text-xs"
+                />
+              </div>
+              <Select
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+                className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1"
+              >
+                <option value="all">All Assignees</option>
+                <option value="unassigned">Unassigned</option>
+                {team
+                  .filter((m) => m.isActive)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.fullName || m.email}
+                    </option>
+                  ))}
+              </Select>
+              <Select
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1"
+              >
+                <option value="all">All Priorities</option>
+                <option value="urgent">Urgent</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </Select>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickSearch('');
+                    setAssigneeFilter('all');
+                    setPriorityFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 px-2 py-1 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -314,8 +405,11 @@ export function ProjectWorkspace({
       {/* Active View */}
       {viewTab === 'board' && (
         <KanbanBoard
-          tasks={tasks}
+          tasks={filteredTasks}
           onMoveTask={handleMoveTask}
+          onToggleDone={(task) =>
+            void handleStatusChange(task.id, task.status === 'done' ? 'todo' : 'done')
+          }
           onSelectTask={onSelectTask}
           onQuickAdd={(status) => {
             setCreateStatus(status);
@@ -336,7 +430,7 @@ export function ProjectWorkspace({
 
       {viewTab === 'calendar' && (
         <TaskCalendarView
-          tasks={tasks}
+          tasks={filteredTasks}
           onSelectTask={onSelectTask}
           onAddForDate={(dateStr) => {
             setCreateStatus('todo');

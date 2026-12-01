@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Flag, Plus } from 'lucide-react';
 import { formatShortDate, isTaskOverdue, PRIORITY_META, TASK_STATUS_LABEL, cn } from '../../lib/utils';
 import type { TaskItem } from '../../types/domain';
 import { Button } from '../ui/Primitives';
+import { PrioritySignal } from '../ui/DataViz';
 
 type CalendarMode = 'month' | 'week';
 
@@ -113,12 +114,12 @@ export function TaskCalendarView({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-900 border border-stone-200/80 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setMode('month')}
             className={cn(
-              'px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[34px]',
+              'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer min-h-[34px]',
               mode === 'month'
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
                 : 'text-slate-600 dark:text-slate-400',
@@ -130,7 +131,7 @@ export function TaskCalendarView({
             type="button"
             onClick={() => setMode('week')}
             className={cn(
-              'px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[34px]',
+              'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer min-h-[34px]',
               mode === 'week'
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
                 : 'text-slate-600 dark:text-slate-400',
@@ -141,16 +142,16 @@ export function TaskCalendarView({
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">
+      <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
+        <div className="grid grid-cols-7 border-b border-stone-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">
           {WEEKDAYS.map((day) => (
-            <div key={day} className="py-2 px-1.5 sm:px-3 text-center sm:text-left">
+            <div key={day} className="py-2.5 px-1.5 sm:px-3 text-center sm:text-left">
               {day}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="grid grid-cols-7 divide-x divide-y divide-stone-100 dark:divide-slate-800">
           {days.map((date) => {
             const ymd = toYmd(date);
             const isCurrentMonth = date.getMonth() === cursorDate.getMonth();
@@ -167,8 +168,8 @@ export function TaskCalendarView({
                   mode === 'week' ? 'min-h-[84px] sm:min-h-[260px]' : 'min-h-[54px] sm:min-h-[116px]',
                   !isCurrentMonth &&
                     mode === 'month' &&
-                    'bg-slate-50/60 dark:bg-slate-950/40 text-slate-400',
-                  isSelected && 'bg-blue-50/60 dark:bg-blue-950/30 sm:bg-transparent',
+                    'bg-stone-50/70 dark:bg-slate-950/40 text-slate-400',
+                  isSelected && 'bg-[#C59436]/10 sm:bg-transparent',
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -176,7 +177,7 @@ export function TaskCalendarView({
                     className={cn(
                       'font-mono text-xs tabular-nums',
                       isToday
-                        ? 'font-bold text-blue-600 dark:text-blue-400'
+                        ? 'px-1.5 py-0.5 rounded bg-[#C59436] text-white font-semibold'
                         : 'text-slate-600 dark:text-slate-400',
                     )}
                   >
@@ -197,14 +198,14 @@ export function TaskCalendarView({
                   )}
                 </div>
 
-                {/* Mobile compact task count badge (< sm) */}
+                {/* Mobile compact task count (< sm) */}
                 {dayTasks.length > 0 && (
-                  <div className="sm:hidden font-mono text-[10px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                  <div className="sm:hidden font-mono text-[10px] font-semibold text-[#9E721F] dark:text-[#E0B153] tabular-nums">
                     {dayTasks.length} {dayTasks.length === 1 ? 'task' : 'tasks'}
                   </div>
                 )}
 
-                {/* Desktop inline task pills (>= sm) */}
+                {/* Desktop inline task cards (>= sm) */}
                 <div className="hidden sm:block space-y-1 overflow-y-auto">
                   {dayTasks.map((task) => {
                     const overdue = isTaskOverdue(task.dueDate, task.status);
@@ -215,19 +216,19 @@ export function TaskCalendarView({
                         type="button"
                         onClick={() => onSelectTask(task.id)}
                         className={cn(
-                          'w-full text-left px-2 py-1 rounded border text-[11px] leading-tight transition-colors cursor-pointer truncate flex items-center gap-1.5',
+                          'w-full text-left px-2 py-1 rounded-md border text-[11px] leading-tight transition-colors cursor-pointer truncate flex items-center gap-1.5',
                           task.status === 'done'
-                            ? 'border-slate-200 bg-slate-50 text-slate-400 line-through dark:border-slate-800 dark:bg-slate-800/40'
+                            ? 'border-stone-200 bg-stone-50 text-slate-400 line-through dark:border-slate-800 dark:bg-slate-800/40'
                             : overdue
                               ? 'border-red-200 bg-red-50/80 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300'
-                              : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+                              : 'border-stone-200/90 bg-stone-50/80 text-slate-800 hover:border-[#C59436] dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-200',
                         )}
                       >
                         {task.isMilestone && (
-                          <Flag className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <Flag className="h-2.5 w-2.5 text-[#C59436] shrink-0" />
                         )}
                         <span className="truncate flex-1">{task.title}</span>
-                        <span className={cn('text-[10px] shrink-0', priority.textClass)}>
+                        <span className={cn('text-[10px] shrink-0 font-mono', priority.textClass)}>
                           {priority.label[0]}
                         </span>
                       </button>
@@ -241,9 +242,9 @@ export function TaskCalendarView({
       </div>
 
       {/* Mobile Selected-Day Agenda (< sm) */}
-      <div className="sm:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+      <div className="sm:hidden sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             Schedule · {formatShortDate(selectedYmd)}
           </h4>
           {onAddForDate && (
@@ -259,7 +260,7 @@ export function TaskCalendarView({
             No tasks scheduled for this date.
           </p>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-stone-100 dark:divide-slate-800">
             {selectedDayTasks.map((task) => {
               const priority = PRIORITY_META[task.priority];
               return (
@@ -273,9 +274,13 @@ export function TaskCalendarView({
                     <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                       {task.title}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {TASK_STATUS_LABEL[task.status]} ·{' '}
-                      <span className={priority.textClass}>{priority.label}</span>
+                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                      <span>{TASK_STATUS_LABEL[task.status]}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <PrioritySignal priority={task.priority} />
+                        <span className={priority.textClass}>{priority.label}</span>
+                      </span>
                     </div>
                   </div>
                   <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />

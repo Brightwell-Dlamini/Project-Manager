@@ -89,7 +89,7 @@ export function TaskFormModal({
         )}
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+          <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
             Title
           </label>
           <Input
@@ -101,7 +101,7 @@ export function TaskFormModal({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+          <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
             Description (Markdown supported)
           </label>
           <Textarea
@@ -114,7 +114,7 @@ export function TaskFormModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Status
             </label>
             <Select value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
@@ -126,7 +126,7 @@ export function TaskFormModal({
             </Select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Priority
             </label>
             <Select
@@ -140,7 +140,7 @@ export function TaskFormModal({
             </Select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Due Date
             </label>
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
@@ -149,7 +149,7 @@ export function TaskFormModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Assignee
             </label>
             <Select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
@@ -165,7 +165,7 @@ export function TaskFormModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Tags (comma-separated)
             </label>
             <Input
@@ -176,12 +176,12 @@ export function TaskFormModal({
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+        <label className="flex items-center gap-2 text-xs text-stone-700 dark:text-stone-300 cursor-pointer">
           <input
             type="checkbox"
             checked={isMilestone}
             onChange={(e) => setIsMilestone(e.target.checked)}
-            className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            className="h-4 w-4 rounded border-stone-300 dark:border-stone-700 accent-[#C59436] text-[#C59436] focus:ring-[#C59436]"
           />
           <span>Mark as project milestone (highlighted in Calendar & Dashboard)</span>
         </label>

@@ -117,7 +117,7 @@ export function ProjectFormModal({
         )}
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+          <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
             Project Title
           </label>
           <Input
@@ -129,7 +129,7 @@ export function ProjectFormModal({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+          <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
             Description
           </label>
           <Textarea
@@ -142,7 +142,7 @@ export function ProjectFormModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Department
             </label>
             <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
@@ -154,7 +154,7 @@ export function ProjectFormModal({
             </Select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Status
             </label>
             <Select
@@ -170,7 +170,7 @@ export function ProjectFormModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Start Date
             </label>
             <Input
@@ -180,7 +180,7 @@ export function ProjectFormModal({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Target End Date
             </label>
             <Input
@@ -193,20 +193,20 @@ export function ProjectFormModal({
 
         {!editingProject && team.length > 0 && (
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Assign Team Members
             </label>
-            <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="max-h-36 overflow-y-auto rounded-lg border border-stone-200/80 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800/80">
               {team
                 .filter((u) => u.isActive)
                 .map((member) => (
                   <label
                     key={member.id}
-                    className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                    className="flex items-center justify-between px-3 py-2 text-xs hover:bg-stone-50 dark:hover:bg-stone-800/40 cursor-pointer"
                   >
-                    <span className="text-slate-900 dark:text-slate-100 font-medium">
+                    <span className="text-stone-900 dark:text-stone-100 font-medium">
                       {member.fullName || member.email}
-                      <span className="ml-2 text-slate-500 dark:text-slate-400 font-normal">
+                      <span className="ml-2 text-stone-500 dark:text-stone-400 font-normal">
                         {member.department}
                       </span>
                     </span>
@@ -214,7 +214,7 @@ export function ProjectFormModal({
                       type="checkbox"
                       checked={selectedMemberIds.includes(member.id)}
                       onChange={() => toggleMember(member.id)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      className="h-4 w-4 rounded border-stone-300 dark:border-stone-700 accent-[#C59436] text-[#C59436] focus:ring-[#C59436]"
                     />
                   </label>
                 ))}

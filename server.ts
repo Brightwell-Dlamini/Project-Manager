@@ -65,6 +65,7 @@ import {
 import { broadcastProjectEvent, setupRealtimeWebSocket } from './src/lib/realtime.ts';
 import {
   generateExecutiveBrief,
+  generateMyFocusPlan,
   generateProjectTaskPlan,
   generateTaskBreakdown,
 } from './src/lib/ai.ts';
@@ -169,6 +170,18 @@ async function startServer() {
       res.json({ brief });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to generate executive brief';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // SM3 Intelligence: Personal Daily Focus Plan
+  app.post('/api/ai/my-focus', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const tasks = await listTasksForUser(req.profile!);
+      const focus = await generateMyFocusPlan(tasks, req.profile!);
+      res.json({ focus });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to generate focus plan';
       res.status(500).json({ error: message });
     }
   });

@@ -88,7 +88,7 @@ export function ProjectMembersModal({
           </div>
         )}
 
-        <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="max-h-72 overflow-y-auto rounded-lg border border-stone-200/80 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800/80">
           {team
             .filter((u) => u.isActive)
             .map((member) => {
@@ -104,14 +104,14 @@ export function ProjectMembersModal({
                       type="checkbox"
                       checked={isAssigned}
                       onChange={() => toggleUser(member.id)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                      className="h-4 w-4 rounded border-stone-300 dark:border-stone-700 accent-[#C59436] text-[#C59436] focus:ring-[#C59436]"
                     />
                     <Avatar name={member.fullName || member.email} avatarUrl={member.avatarUrl} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
                         {member.fullName || member.email}
                       </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <div className="text-xs text-stone-500 dark:text-stone-400 truncate">
                         {member.department} · {member.role}
                       </div>
                     </div>

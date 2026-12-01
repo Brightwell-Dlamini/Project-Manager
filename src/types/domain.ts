@@ -205,6 +205,16 @@ export interface AITaskBreakdown {
   priorityAdvice: string;
 }
 
+export interface MyFocusPlan {
+  summary: string;
+  focusSequence: Array<{
+    taskId: number;
+    title: string;
+    reason: string;
+  }>;
+  watchout: string;
+}
+
 export type RealtimeEvent =
   | { type: 'task:created'; projectId: number; task: TaskItem }
   | { type: 'task:updated'; projectId: number; task: TaskItem }

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { MailPlus, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatShortDate, cn } from '../../lib/utils';
@@ -44,6 +45,16 @@ export function TeamManagementView({
   useEffect(() => {
     void loadAdminData();
   }, [isAdmin]);
+
+  const departmentBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const member of team) {
+      if (!member.isActive) continue;
+      const dept = member.department || 'General';
+      counts.set(dept, (counts.get(dept) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  }, [team]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,37 +134,57 @@ export function TeamManagementView({
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="space-y-6 sm:space-y-8"
+    >
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}
       {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
           {successMsg}
         </div>
       )}
 
       {/* Team Directory */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              SM3 Team Directory
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              {team.length} {team.length === 1 ? 'member' : 'members'} registered
-            </p>
+      <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
+        <div className="px-4 sm:px-5 py-4 border-b border-stone-200/80 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                SM3 Team Directory
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {team.length} {team.length === 1 ? 'member' : 'members'} registered
+              </p>
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 capitalize">
+              <Shield className="h-3.5 w-3.5 text-[#C59436]" />
+              <span>{currentUser.role}</span>
+            </div>
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 capitalize">
-            <Shield className="h-3.5 w-3.5" />
-            <span>{currentUser.role}</span>
-          </div>
+
+          {departmentBreakdown.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pt-1">
+              {departmentBreakdown.map(([dept, count]) => (
+                <span key={dept}>
+                  {dept}{' '}
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                    {count}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Mobile Card Stack (< md) */}
-        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="md:hidden divide-y divide-stone-100 dark:divide-slate-800">
           {team.map((member) => {
             const isSelf = member.id === currentUser.id;
             return (
@@ -250,7 +281,7 @@ export function TeamManagementView({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-stone-200/80 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <th className="py-2.5 px-5">Employee</th>
                 <th className="py-2.5 px-4">Department</th>
                 <th className="py-2.5 px-4">Role</th>
@@ -258,11 +289,11 @@ export function TeamManagementView({
                 {isAdmin && <th className="py-2.5 px-5 text-right">Access</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+            <tbody className="divide-y divide-stone-100 dark:divide-slate-800 text-sm">
               {team.map((member) => {
                 const isSelf = member.id === currentUser.id;
                 return (
-                  <tr key={member.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <tr key={member.id} className="hover:bg-stone-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-5">
                       <div className="flex items-center gap-3">
                         <Avatar
@@ -373,9 +404,9 @@ export function TeamManagementView({
       {/* Admin Controls */}
       {isAdmin && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-5">
+          <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 space-y-5">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Invite Teammate
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -432,11 +463,11 @@ export function TeamManagementView({
             </form>
 
             {invitations.length > 0 && (
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="pt-4 border-t border-stone-200/80 dark:border-slate-800 space-y-2">
                 <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Invitations History
                 </h3>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="divide-y divide-stone-100 dark:divide-slate-800">
                   {invitations.map((inv) => (
                     <div
                       key={inv.id}
@@ -470,9 +501,9 @@ export function TeamManagementView({
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
+          <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Internal Access Policy
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -482,14 +513,14 @@ export function TeamManagementView({
 
             {settings && (
               <form onSubmit={handleSaveAccessPolicy} className="space-y-4">
-                <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+                <label className="flex items-start gap-3 p-3 rounded-xl border border-stone-200/90 dark:border-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settings.requireInvite}
                     onChange={(e) =>
                       setSettings({ ...settings, requireInvite: e.target.checked })
                     }
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    className="mt-0.5 h-4 w-4 rounded border-stone-300 text-[#C59436] focus:ring-[#C59436]"
                   />
                   <div>
                     <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -521,6 +552,6 @@ export function TeamManagementView({
           </section>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }
