@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import { describeDatabaseError } from '../db/index.ts';
+import { ensureDatabaseSchema } from '../db/schemaBootstrap.ts';
 import { syncUserProfile } from '../db/repository.ts';
 import type { Profile } from '../types/domain.ts';
 
@@ -20,14 +22,23 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
     return;
   }
 
+  let decoded;
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
-    const email = decoded.email;
-    if (!email) {
-      res.status(403).json({ error: 'Authenticated account must include an email address.' });
-      return;
-    }
+    decoded = await adminAuth.verifyIdToken(token);
+  } catch (error) {
+    console.error('Authentication verification error:', error);
+    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+    return;
+  }
 
+  const email = decoded.email;
+  if (!email) {
+    res.status(403).json({ error: 'Authenticated account must include an email address.' });
+    return;
+  }
+
+  try {
+    await ensureDatabaseSchema();
     const { profile, deniedReason } = await syncUserProfile({
       uid: decoded.uid,
       email,
@@ -43,8 +54,9 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
     req.profile = profile;
     next();
   } catch (error) {
-    console.error('Authentication verification error:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+    const message = describeDatabaseError(error);
+    console.warn('Profile sync database unavailable:', message);
+    res.status(503).json({ error: message });
   }
 };
 

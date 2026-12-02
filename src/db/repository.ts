@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db, describeDatabaseError } from './index.ts';
 import {
   activityLogs,
   invitations,
@@ -28,7 +28,7 @@ import type {
 
 function dbError(message: string, cause: unknown): Error {
   console.error(message, cause);
-  return new Error('Database operation failed. Please try again.', { cause });
+  return new Error(describeDatabaseError(cause), { cause });
 }
 
 function toIso(val: Date | string | null | undefined): string | null {
@@ -892,6 +892,22 @@ export async function createSubtaskRecord(
   }
 }
 
+export async function getSubtaskTaskProject(
+  subtaskId: number,
+): Promise<{ taskId: number; projectId: number } | null> {
+  try {
+    const rows = await db
+      .select({ taskId: subtasks.taskId, projectId: tasks.projectId })
+      .from(subtasks)
+      .innerJoin(tasks, eq(subtasks.taskId, tasks.id))
+      .where(eq(subtasks.id, subtaskId))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    throw dbError('Failed to look up subtask project', error);
+  }
+}
+
 export async function updateSubtaskRecord(
   subtaskId: number,
   input: { title?: string; isCompleted?: boolean; position?: number },
@@ -1033,16 +1049,26 @@ export async function deleteCommentRecord(commentId: number, requester: Profile)
     if (existing.length === 0) return { found: false as const };
 
     const comment = existing[0];
+    const taskRows = await db
+      .select({ projectId: tasks.projectId })
+      .from(tasks)
+      .where(eq(tasks.id, comment.taskId))
+      .limit(1);
+    const projectId = taskRows[0]?.projectId;
+    if (!projectId) return { found: false as const };
+
+    const canAccess = await canUserAccessProject(requester, projectId);
     if (
-      comment.authorId !== requester.id &&
-      requester.role !== 'admin' &&
-      requester.role !== 'manager'
+      !canAccess ||
+      (comment.authorId !== requester.id &&
+        requester.role !== 'admin' &&
+        requester.role !== 'manager')
     ) {
       return { found: true as const, forbidden: true as const };
     }
 
     await db.delete(taskComments).where(eq(taskComments.id, commentId));
-    return { found: true as const, forbidden: false as const, taskId: comment.taskId };
+    return { found: true as const, forbidden: false as const, taskId: comment.taskId, projectId };
   } catch (error) {
     throw dbError('Failed to delete comment', error);
   }

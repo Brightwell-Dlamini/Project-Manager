@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { motion } from 'motion/react';
-import { LockKeyhole, Moon, ShieldCheck, Sparkles, Sun } from 'lucide-react';
+import { LockKeyhole, Moon, RefreshCw, ShieldCheck, Sparkles, Sun } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/Primitives';
 import { SM3Logo } from '../ui/SM3Logo';
@@ -12,7 +13,17 @@ export function SignInScreen({
   darkMode: boolean;
   onToggleTheme: () => void;
 }) {
-  const { signInWithGoogle, authError, loading } = useAuth();
+  const { firebaseUser, signInWithGoogle, refreshProfile, authError, loading } = useAuth();
+  const [retrying, setRetrying] = useState(false);
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   return (
     <div className="min-h-screen sm3-canvas flex flex-col justify-center items-center px-4 sm:px-6 py-10 relative">
@@ -54,20 +65,32 @@ export function SignInScreen({
         )}
 
         <div className="mt-6 space-y-3">
-          <Button
-            type="button"
-            onClick={signInWithGoogle}
-            disabled={loading}
-            className="w-full justify-center"
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
-              />
-            </svg>
-            {loading ? 'Verifying session...' : 'Continue with Google'}
-          </Button>
+          {firebaseUser && authError ? (
+            <Button
+              type="button"
+              onClick={() => void handleRetry()}
+              disabled={loading || retrying}
+              className="w-full justify-center"
+            >
+              <RefreshCw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
+              {retrying ? 'Reconnecting workspace...' : 'Retry workspace connection'}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={signInWithGoogle}
+              disabled={loading}
+              className="w-full justify-center"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
+                />
+              </svg>
+              {loading ? 'Verifying session...' : 'Continue with Google'}
+            </Button>
+          )}
 
           <PWAInstallButton />
         </div>

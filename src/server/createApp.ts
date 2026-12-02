@@ -3,7 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { sql } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, describeDatabaseError } from '../db/index.ts';
+import { ensureDatabaseSchema } from '../db/schemaBootstrap.ts';
 import {
   canUserAccessProject,
   createInvitationRecord,
@@ -103,6 +104,7 @@ export function createApiApp(options?: {
   // Health check for Vercel / Supabase uptime probes
   app.get('/api/health', async (_req, res) => {
     try {
+      await ensureDatabaseSchema();
       await db.execute(sql`SELECT 1`);
       res.json({
         ok: true,
@@ -113,10 +115,9 @@ export function createApiApp(options?: {
         timestamp: new Date().toISOString(),
       });
     } catch (error: unknown) {
-      logger.error('health_check_failed', {
-        error: error instanceof Error ? error.message : 'unknown',
-      });
-      res.status(503).json({ ok: false, error: 'Database connection unavailable' });
+      const message = describeDatabaseError(error);
+      logger.warn('health_check_failed', { error: message });
+      res.status(503).json({ ok: false, error: message });
     }
   });
 

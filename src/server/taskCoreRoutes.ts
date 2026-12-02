@@ -154,6 +154,28 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
     },
   );
 
+  app.post('/api/tasks', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = createTaskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid task payload' });
+      return;
+    }
+    try {
+      const allowed = await canUserAccessProject(req.profile!, parsed.data.projectId);
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      const { task } = await createTaskRecord(req.profile!.id, parsed.data);
+      const hydrated = (await getTaskById(task.id)) ?? task;
+      broadcast({ type: 'task:created', projectId: parsed.data.projectId, task: hydrated });
+      res.status(201).json({ task: hydrated });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to create task';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.post('/api/projects/:projectId/tasks', requireAuth, async (req: AuthRequest, res) => {
     const projectId = parseId(req.params.projectId);
     if (!projectId) {
@@ -208,7 +230,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(404).json({ error: 'Task not found' });
         return;
       }
-      const hydrated = (await getTaskById(taskId)) ?? updated;
+      const hydrated = (await getTaskById(taskId)) ?? updated.task;
       broadcast({ type: 'task:updated', projectId: existing.projectId, task: hydrated });
       res.json({ task: hydrated });
     } catch (error: unknown) {
@@ -234,7 +256,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      await deleteTaskRecord(taskId, req.profile!);
+      await deleteTaskRecord(taskId);
       broadcast({ type: 'task:deleted', projectId: existing.projectId, taskId });
       res.json({ ok: true });
     } catch (error: unknown) {

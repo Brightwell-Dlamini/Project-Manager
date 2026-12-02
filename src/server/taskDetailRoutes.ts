@@ -12,6 +12,7 @@ import {
   deleteCommentRecord,
   deleteSubtaskRecord,
   getAttachmentById,
+  getSubtaskTaskProject,
   getTaskById,
   listActivityLogsForTask,
   listAttachmentsForTask,
@@ -89,19 +90,29 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
       return;
     }
     try {
-      const result = await updateSubtaskRecord(subtaskId, req.profile!, parsed.data);
+      const meta = await getSubtaskTaskProject(subtaskId);
+      if (!meta) {
+        res.status(404).json({ error: 'Subtask not found' });
+        return;
+      }
+      const allowed = await canUserAccessProject(req.profile!, meta.projectId);
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      const result = await updateSubtaskRecord(subtaskId, parsed.data);
       if (!result) {
         res.status(404).json({ error: 'Subtask not found' });
         return;
       }
-      const subtasks = await listSubtasksForTask(result.taskId);
+      const subtask = result.subtasks.find((s) => s.id === subtaskId) ?? null;
       broadcast({
         type: 'subtask:changed',
-        projectId: result.projectId,
+        projectId: meta.projectId,
         taskId: result.taskId,
-        subtasks,
+        subtasks: result.subtasks,
       });
-      res.json({ subtask: result.subtask, subtasks });
+      res.json({ subtask, subtasks: result.subtasks });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update subtask';
       res.status(500).json({ error: message });
@@ -115,19 +126,28 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
       return;
     }
     try {
-      const result = await deleteSubtaskRecord(subtaskId, req.profile!);
+      const meta = await getSubtaskTaskProject(subtaskId);
+      if (!meta) {
+        res.status(404).json({ error: 'Subtask not found' });
+        return;
+      }
+      const allowed = await canUserAccessProject(req.profile!, meta.projectId);
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      const result = await deleteSubtaskRecord(subtaskId);
       if (!result) {
         res.status(404).json({ error: 'Subtask not found' });
         return;
       }
-      const subtasks = await listSubtasksForTask(result.taskId);
       broadcast({
         type: 'subtask:changed',
-        projectId: result.projectId,
+        projectId: meta.projectId,
         taskId: result.taskId,
-        subtasks,
+        subtasks: result.subtasks,
       });
-      res.json({ ok: true, subtasks });
+      res.json({ ok: true, subtasks: result.subtasks });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to delete subtask';
       res.status(500).json({ error: message });
@@ -182,7 +202,7 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const comment = await createCommentRecord(taskId, req.profile!.id, parsed.data);
+      const { comment } = await createCommentRecord(taskId, task.projectId, req.profile!.id, parsed.data);
       broadcast({
         type: 'comment:created',
         projectId: task.projectId,
@@ -204,8 +224,12 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
     }
     try {
       const result = await deleteCommentRecord(commentId, req.profile!);
-      if (!result) {
+      if (!result.found) {
         res.status(404).json({ error: 'Comment not found' });
+        return;
+      }
+      if (result.forbidden) {
+        res.status(403).json({ error: 'Forbidden' });
         return;
       }
       broadcast({
@@ -222,7 +246,7 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
   });
 
   // Task detail bundle (subtasks, comments, attachments, activity)
-  app.get('/api/tasks/:taskId/detail', requireAuth, async (req: AuthRequest, res) => {
+  const handleGetTaskDetail = async (req: AuthRequest, res: import('express').Response) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
       res.status(400).json({ error: 'Invalid task ID' });
@@ -250,7 +274,10 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
       const message = error instanceof Error ? error.message : 'Failed to load task detail';
       res.status(500).json({ error: message });
     }
-  });
+  };
+
+  app.get('/api/tasks/:taskId', requireAuth, handleGetTaskDetail);
+  app.get('/api/tasks/:taskId/detail', requireAuth, handleGetTaskDetail);
 
   // AI task breakdown
   app.post('/api/tasks/:taskId/ai-breakdown', requireAuth, async (req: AuthRequest, res) => {

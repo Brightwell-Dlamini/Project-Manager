@@ -1,6 +1,8 @@
 import type { Server as HttpServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { adminAuth } from './firebase-admin.ts';
+import { describeDatabaseError } from '../db/index.ts';
+import { ensureDatabaseSchema } from '../db/schemaBootstrap.ts';
 import { canUserAccessProject, syncUserProfile } from '../db/repository.ts';
 import type { Profile, RealtimeEvent } from '../types/domain.ts';
 
@@ -33,19 +35,37 @@ export function setupRealtimeWebSocket(server: HttpServer) {
         return;
       }
 
-      const decoded = await adminAuth.verifyIdToken(token);
+      let decoded;
+      try {
+        decoded = await adminAuth.verifyIdToken(token);
+      } catch (error) {
+        console.warn('WebSocket token verification failed:', error);
+        socket.close(4001, 'Invalid auth token');
+        return;
+      }
+
       if (!decoded.email) {
         socket.close(4003, 'Email required');
         return;
       }
 
-      const { profile, deniedReason } = await syncUserProfile({
-        uid: decoded.uid,
-        email: decoded.email,
-        fullName: decoded.name,
-        avatarUrl: decoded.picture ?? null,
-      });
+      let syncResult;
+      try {
+        await ensureDatabaseSchema();
+        syncResult = await syncUserProfile({
+          uid: decoded.uid,
+          email: decoded.email,
+          fullName: decoded.name,
+          avatarUrl: decoded.picture ?? null,
+        });
+      } catch (error) {
+        const message = describeDatabaseError(error);
+        console.warn('WebSocket database unavailable:', message);
+        socket.close(4503, 'Database unavailable');
+        return;
+      }
 
+      const { profile, deniedReason } = syncResult;
       if (deniedReason) {
         socket.close(4003, deniedReason);
         return;
@@ -64,8 +84,8 @@ export function setupRealtimeWebSocket(server: HttpServer) {
         connectedClients.delete(client);
       });
     } catch (error) {
-      console.error('WebSocket auth failed:', error);
-      socket.close(4001, 'Invalid auth token');
+      console.warn('WebSocket connection error:', error);
+      socket.close(4000, 'WebSocket connection closed');
     }
   });
 

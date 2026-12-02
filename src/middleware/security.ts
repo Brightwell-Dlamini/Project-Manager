@@ -15,9 +15,11 @@ export interface RequestWithId extends Request {
  * Apply a baseline set of security response headers.
  * Compatible with both long-running Node and Vercel serverless.
  */
-export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
+export function securityHeaders(req: Request, res: Response, next: NextFunction) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('X-Frame-Options', 'DENY');
+  }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-XSS-Protection', '0'); // modern browsers rely on CSP; avoid legacy mode
   res.setHeader(
