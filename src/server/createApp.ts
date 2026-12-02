@@ -36,6 +36,7 @@ import {
   generateExecutiveBrief,
   generateMyFocusPlan,
 } from '../lib/ai.ts';
+import { getPublicSupabaseAuthConfig } from '../lib/supabase-admin.ts';
 import type { RealtimeEvent } from '../types/domain.ts';
 import { logger } from '../lib/logger.ts';
 import {
@@ -99,6 +100,17 @@ export function createApiApp(options?: {
       }
       cb(null, true);
     },
+  });
+
+  // Public Supabase client config (anon key is safe for browser exposure)
+  app.get('/api/auth/config', (_req, res) => {
+    const { url, anonKey } = getPublicSupabaseAuthConfig();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      configured: Boolean(url && anonKey),
+      url,
+      anonKey,
+    });
   });
 
   // Health check for Vercel / Supabase uptime probes

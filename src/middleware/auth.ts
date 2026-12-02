@@ -1,5 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
-import { adminAuth } from '../lib/firebase-admin.ts';
+import {
+  SupabaseAuthConfigError,
+  verifySupabaseAccessToken,
+  type VerifiedSupabaseUser,
+} from '../lib/supabase-admin.ts';
 import { describeDatabaseError } from '../db/index.ts';
 import { ensureDatabaseSchema } from '../db/schemaBootstrap.ts';
 import { syncUserProfile } from '../db/repository.ts';
@@ -22,17 +26,20 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
     return;
   }
 
-  let decoded;
+  let verifiedUser: VerifiedSupabaseUser;
   try {
-    decoded = await adminAuth.verifyIdToken(token);
+    verifiedUser = await verifySupabaseAccessToken(token);
   } catch (error) {
-    console.error('Authentication verification error:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+    if (error instanceof SupabaseAuthConfigError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+    console.warn('Authentication verification failed:', error instanceof Error ? error.message : error);
+    res.status(401).json({ error: 'Unauthorized: Invalid or expired session token' });
     return;
   }
 
-  const email = decoded.email;
-  if (!email) {
+  if (!verifiedUser.email) {
     res.status(403).json({ error: 'Authenticated account must include an email address.' });
     return;
   }
@@ -40,10 +47,10 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
   try {
     await ensureDatabaseSchema();
     const { profile, deniedReason } = await syncUserProfile({
-      uid: decoded.uid,
-      email,
-      fullName: decoded.name,
-      avatarUrl: decoded.picture ?? null,
+      uid: verifiedUser.uid,
+      email: verifiedUser.email,
+      fullName: verifiedUser.fullName,
+      avatarUrl: verifiedUser.avatarUrl,
     });
 
     if (deniedReason) {

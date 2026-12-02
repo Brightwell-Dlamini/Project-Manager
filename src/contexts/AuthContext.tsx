@@ -1,25 +1,34 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } from 'firebase/auth';
-import { auth, googleAuthProvider } from '../lib/firebase';
+import type { User } from '@supabase/supabase-js';
+import { getSupabaseClient } from '../lib/supabase';
 import { apiFetch, ApiError } from '../lib/api';
 import type { Profile, WorkspaceSettings } from '../types/domain';
 
 interface AuthContextValue {
-  firebaseUser: User | null;
+  authUser: User | null;
+  authConfigured: boolean;
   profile: Profile | null;
   workspace: WorkspaceSettings | null;
   realtimeMode: 'websocket' | 'polling';
   loading: boolean;
   authError: string | null;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    fullName: string,
+  ) => Promise<{ needsEmailConfirmation: boolean }>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  clearAuthError: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authConfigured, setAuthConfigured] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
   const [realtimeMode, setRealtimeMode] = useState<'websocket' | 'polling'>('websocket');
@@ -41,7 +50,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError && err.status === 403) {
         setAuthError(err.message);
         setProfile(null);
-        await fbSignOut(auth);
+        const client = await getSupabaseClient();
+        await client?.auth.signOut();
       } else {
         setAuthError(err instanceof Error ? err.message : 'Unable to verify session');
         setProfile(null);
@@ -50,49 +60,152 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        setLoading(true);
-        await loadWorkspaceProfile();
-        setLoading(false);
-      } else {
-        setProfile(null);
-        setWorkspace(null);
-        setLoading(false);
+    let active = true;
+    let subscription: { unsubscribe: () => void } | null = null;
+
+    // Surface any OAuth error returned in query/hash by Supabase
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const oauthErr =
+        searchParams.get('error_description') || hashParams.get('error_description');
+      if (oauthErr) {
+        setAuthError(oauthErr);
       }
-    });
-    return () => unsubscribe();
+    }
+
+    (async () => {
+      const client = await getSupabaseClient();
+      if (!active) return;
+
+      if (!client) {
+        setAuthConfigured(false);
+        setLoading(false);
+        return;
+      }
+      setAuthConfigured(true);
+
+      const { data } = await client.auth.getSession();
+      if (!active) return;
+
+      const initialUser = data.session?.user ?? null;
+      setAuthUser(initialUser);
+      if (initialUser) {
+        await loadWorkspaceProfile();
+      }
+      if (active) setLoading(false);
+
+      const listener = client.auth.onAuthStateChange(async (_event, session) => {
+        if (!active) return;
+        const nextUser = session?.user ?? null;
+        setAuthUser(nextUser);
+        if (nextUser) {
+          setLoading(true);
+          await loadWorkspaceProfile();
+          if (active) setLoading(false);
+        } else {
+          setProfile(null);
+          setWorkspace(null);
+          setLoading(false);
+        }
+      });
+      subscription = listener.data.subscription;
+    })();
+
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+    };
   }, [loadWorkspaceProfile]);
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    setAuthError(null);
+    const client = await getSupabaseClient();
+    if (!client) {
+      setAuthConfigured(false);
+      setAuthError('Supabase Auth is not configured yet.');
+      return;
+    }
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    if (error) {
+      setAuthError(error.message);
+    }
+  }, []);
+
+  const signUpWithEmail = useCallback(
+    async (
+      email: string,
+      password: string,
+      fullName: string,
+    ): Promise<{ needsEmailConfirmation: boolean }> => {
+      setAuthError(null);
+      const client = await getSupabaseClient();
+      if (!client) {
+        setAuthConfigured(false);
+        setAuthError('Supabase Auth is not configured yet.');
+        return { needsEmailConfirmation: false };
+      }
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      if (error) {
+        setAuthError(error.message);
+        return { needsEmailConfirmation: false };
+      }
+      return { needsEmailConfirmation: !data.session };
+    },
+    [],
+  );
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleAuthProvider);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in cancelled or failed';
-      setAuthError(msg);
+    const client = await getSupabaseClient();
+    if (!client) {
+      setAuthConfigured(false);
+      setAuthError('Supabase Auth is not configured yet.');
+      return;
+    }
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+    if (error) {
+      setAuthError(error.message);
     }
   }, []);
 
   const signOut = useCallback(async () => {
-    await fbSignOut(auth);
+    const client = await getSupabaseClient();
+    await client?.auth.signOut();
     setProfile(null);
     setWorkspace(null);
   }, []);
 
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
   return (
     <AuthContext.Provider
       value={{
-        firebaseUser,
+        authUser,
+        authConfigured,
         profile,
         workspace,
         realtimeMode,
         loading,
         authError,
+        signInWithEmail,
+        signUpWithEmail,
         signInWithGoogle,
         signOut,
         refreshProfile: loadWorkspaceProfile,
+        clearAuthError,
       }}
     >
       {children}

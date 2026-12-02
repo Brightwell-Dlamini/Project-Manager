@@ -38,7 +38,7 @@ Primary brand: **SM3 Flow**
 | Frontend     | React 19, Vite 8, Tailwind CSS 4, Lucide, dnd-kit |
 | Backend      | Express, TypeScript, tsx                        |
 | Database     | PostgreSQL (Drizzle ORM) + Supabase             |
-| Auth         | Firebase Authentication                         |
+| Auth         | Supabase Authentication                         |
 | AI           | Google Gemini (`@google/genai`)                 |
 | Files        | Local `uploads/` or Supabase Storage            |
 | Deployment   | Vercel (serverless) + optional long-running Node |
@@ -47,11 +47,9 @@ Primary brand: **SM3 Flow**
 
 ## Prerequisites
 
-- Node.js 20+ (or Bun)
-- PostgreSQL database (Supabase recommended)
-- Firebase project (Authentication enabled)
+- Node.js 22+
+- Supabase project (PostgreSQL database, Authentication, and Storage)
 - Gemini API key (for AI features)
-- Supabase project with Storage (required for production file attachments on Vercel)
 
 ---
 
@@ -86,15 +84,15 @@ npm run db:push
 ## Deployment (Vercel)
 
 1. Connect the GitHub repository to a Vercel project.
-2. Set environment variables in the Vercel dashboard.
-3. Ensure Firebase authorized domains include your Vercel domain.
+2. Set environment variables in the Vercel dashboard (`DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`).
+3. In **Supabase → Authentication → URL Configuration**, add your Vercel URL (`https://your-app.vercel.app`) to **Site URL** and **Redirect URLs** (and enable Google under **Providers** if using Google SSO).
 4. Deploy. See `vercel.json` for SPA rewrites and API routing.
 
 ---
 
 ## Security Posture
 
-- Firebase ID token verification on protected routes
+- Supabase Auth JWT verification (`getUser`) on protected routes
 - Role-based middleware (`requireAuth`, `requireManagerOrAdmin`, `requireAdmin`)
 - Zod validation on mutation payloads
 - Attachment type blocking and size limits

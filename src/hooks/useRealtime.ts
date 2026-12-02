@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { auth } from '../lib/firebase';
+import { getSupabaseAccessToken } from '../lib/supabase';
 import type { RealtimeEvent } from '../types/domain';
 
 const POLL_INTERVAL_MS = 15000;
@@ -54,12 +54,9 @@ export function useRealtime(
 
     const connect = async () => {
       if (disposed || activeMode !== 'websocket') return;
-      const user = auth.currentUser;
-      if (!user) return;
-
       try {
-        const token = await user.getIdToken();
-        if (disposed) return;
+        const token = await getSupabaseAccessToken();
+        if (!token || disposed) return;
 
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;

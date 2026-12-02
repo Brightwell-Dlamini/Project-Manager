@@ -1,6 +1,10 @@
 import type { Server as HttpServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { adminAuth } from './firebase-admin.ts';
+import {
+  SupabaseAuthConfigError,
+  verifySupabaseAccessToken,
+  type VerifiedSupabaseUser,
+} from './supabase-admin.ts';
 import { describeDatabaseError } from '../db/index.ts';
 import { ensureDatabaseSchema } from '../db/schemaBootstrap.ts';
 import { canUserAccessProject, syncUserProfile } from '../db/repository.ts';
@@ -35,16 +39,20 @@ export function setupRealtimeWebSocket(server: HttpServer) {
         return;
       }
 
-      let decoded;
+      let verifiedUser: VerifiedSupabaseUser;
       try {
-        decoded = await adminAuth.verifyIdToken(token);
+        verifiedUser = await verifySupabaseAccessToken(token);
       } catch (error) {
-        console.warn('WebSocket token verification failed:', error);
+        if (error instanceof SupabaseAuthConfigError) {
+          socket.close(4503, 'Supabase Auth not configured');
+          return;
+        }
+        console.warn('WebSocket token verification failed:', error instanceof Error ? error.message : error);
         socket.close(4001, 'Invalid auth token');
         return;
       }
 
-      if (!decoded.email) {
+      if (!verifiedUser.email) {
         socket.close(4003, 'Email required');
         return;
       }
@@ -53,10 +61,10 @@ export function setupRealtimeWebSocket(server: HttpServer) {
       try {
         await ensureDatabaseSchema();
         syncResult = await syncUserProfile({
-          uid: decoded.uid,
-          email: decoded.email,
-          fullName: decoded.name,
-          avatarUrl: decoded.picture ?? null,
+          uid: verifiedUser.uid,
+          email: verifiedUser.email,
+          fullName: verifiedUser.fullName,
+          avatarUrl: verifiedUser.avatarUrl,
         });
       } catch (error) {
         const message = describeDatabaseError(error);

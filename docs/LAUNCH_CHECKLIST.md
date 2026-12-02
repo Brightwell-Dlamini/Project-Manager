@@ -7,8 +7,8 @@ Use this checklist for controlled production rollout.
 - [ ] Supabase project created (production)
 - [ ] Schema applied (`supabase/schema.sql` or `npm run db:push`)
 - [ ] Supabase Storage bucket `task-attachments` (private) available
-- [ ] Firebase project with Google sign-in enabled
-- [ ] Firebase authorized domains include production host
+- [ ] Supabase Auth enabled (Email/Password and optional Google OAuth provider)
+- [ ] Supabase Authentication Redirect URLs include production Vercel host
 - [ ] Vercel project linked to `Brightwell-Dlamini/Project-Manager`
 - [ ] All production env vars set (see `.env.example` / README)
 - [ ] `GET /api/health` returns `ok: true` on production URL

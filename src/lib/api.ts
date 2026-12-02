@@ -1,4 +1,4 @@
-import { auth } from './firebase';
+import { getSupabaseAccessToken } from './supabase';
 
 export class ApiError extends Error {
   status: number;
@@ -9,11 +9,11 @@ export class ApiError extends Error {
 }
 
 async function getToken(): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) {
+  const token = await getSupabaseAccessToken();
+  if (!token) {
     throw new ApiError('Not authenticated', 401);
   }
-  return await user.getIdToken();
+  return token;
 }
 
 export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {

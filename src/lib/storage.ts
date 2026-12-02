@@ -11,7 +11,7 @@ function getSupabaseStorageConfig(): {
   serviceKey: string;
   bucket: string;
 } | null {
-  const rawUrl = process.env.SUPABASE_URL?.trim();
+  const rawUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!rawUrl || !serviceKey) return null;
 

@@ -14,7 +14,7 @@ Internal guide for workspace administrators.
 
 1. Ensure production environment variables are set (see README and `.env.example`).
 2. Run `supabase/schema.sql` (or `npm run db:push`) against the production database.
-3. Sign in once with the intended admin Google account so a profile is created.
+3. Sign in once with the intended admin account so a profile is created.
 4. Promote that user to `admin` in the database if needed:
    ```sql
    UPDATE profiles SET role = 'admin' WHERE email = 'you@company.com';
@@ -25,7 +25,7 @@ Internal guide for workspace administrators.
 
 - Prefer **invite-only** for company rollout (`require_invite = true`).
 - Admins create invitations with role and department.
-- Users must sign in with the invited email (Firebase Google sign-in).
+- Users must sign in with the invited email (Supabase email/password or Google sign-in).
 - Optional: restrict `allowed_domains` to your company domain(s).
 
 ## Team management
@@ -60,7 +60,7 @@ Requires `GEMINI_API_KEY` on the server.
 
 - Health: `GET /api/health` — expect `{ ok: true, service: "sm3-flow" }`.
 - Logs: structured JSON lines (`service: sm3-flow`) on the host / Vercel.
-- Rotate Firebase, Supabase service role, and Gemini keys according to company policy.
+- Rotate Supabase service role and Gemini keys according to company policy.
 
 ## Support
 
