@@ -1,49 +1,57 @@
 # SM3 Flow — Company Launch Checklist (Phase 6)
 
-Use this checklist for controlled production rollout.
+Controlled production rollout. Live app: **https://sm3-flow.vercel.app**
 
 ## A. Infrastructure
 
-- [ ] Supabase project created (production)
+- [ ] Supabase project (production) created
 - [ ] Schema applied (`supabase/schema.sql` or `npm run db:push`)
-- [ ] Supabase Storage bucket `task-attachments` (private) available
-- [ ] Supabase Auth enabled (Email/Password and optional Google OAuth provider)
-- [ ] Supabase Authentication Redirect URLs include production Vercel host
+- [ ] Storage bucket `task-attachments` created and **private**
+- [ ] Supabase Auth: Email enabled; Google optional
+- [ ] Auth **Site URL** + **Redirect URLs** include production host
 - [ ] Vercel project linked to `Brightwell-Dlamini/Project-Manager`
-- [ ] All production env vars set (see `.env.example` / README)
-- [ ] `GET /api/health` returns `ok: true` on production URL
+- [ ] Env vars set on Vercel (see `.env.example`):
+  - [ ] `DATABASE_URL`
+  - [ ] `SUPABASE_URL` / `SUPABASE_ANON_KEY`
+  - [ ] `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
+  - [ ] `SUPABASE_SERVICE_ROLE_KEY`
+  - [ ] `GEMINI_API_KEY` (if AI required at launch)
+  - [ ] `APP_URL`
+- [ ] `GET https://sm3-flow.vercel.app/api/health` returns `ok: true`
 
 ## B. Access policy
 
-- [ ] First admin profile exists and role = `admin`
-- [ ] Workspace company name set
-- [ ] Decision: invite-only vs open within allowed domains
-- [ ] `allowed_domains` configured if required
-- [ ] Pilot users invited (small group)
+- [ ] First admin exists (`role = admin`) — first user auto-admin, or `scripts/promote-admin.sql`
+- [ ] Workspace company name set in Team & Access
+- [ ] Decision recorded: invite-only vs domain allowlist vs both
+- [ ] `allowed_domains` / `require_invite` configured
+- [ ] Pilot users invited (see `docs/ONBOARDING.md`)
 
-## C. Pilot (1–2 weeks recommended)
+## C. Pilot (1–2 weeks)
 
-- [ ] Pilot team can sign in and see Overview
-- [ ] Create project, add members, create tasks, move on Kanban
-- [ ] Comments and attachments verified (if Storage configured)
-- [ ] AI features tested with real Gemini key
-- [ ] PWA install tested on company devices
-- [ ] Collect feedback (UX, missing fields, permissions)
+- [ ] Pilot team signs in and reaches Overview
+- [ ] Create project, members, tasks, Kanban moves
+- [ ] Comments and attachments verified
+- [ ] AI features tested (if key present)
+- [ ] PWA install on at least one desktop and one phone
+- [ ] Feedback collected (permissions, empty states, missing fields)
 
 ## D. Company-wide rollout
 
-- [ ] Address pilot feedback
-- [ ] Invite remaining staff / enable domain policy
-- [ ] Short announcement with link to User Guide
-- [ ] Nominate support contact / channel
-- [ ] Confirm backup / retention settings on Supabase
+- [ ] Pilot feedback addressed
+- [ ] Remaining staff invited / domain policy enabled
+- [ ] Announcement sent (`docs/ANNOUNCEMENT_TEMPLATE.md`)
+- [ ] User Guide shared
+- [ ] Support contact / channel named
+- [ ] Supabase backup / retention confirmed
 
 ## E. Post-launch (first 2 weeks)
 
-- [ ] Monitor `/api/health` and error logs daily
-- [ ] Watch for auth or invite issues
-- [ ] Track AI quota / rate limits if usage is high
-- [ ] Schedule first access review (roles and deactivated users)
+- [ ] Daily glance at `/api/health` and Vercel error logs
+- [ ] Watch auth/invite failures
+- [ ] Watch Gemini quota if AI usage is high
+- [ ] First access review (roles, deactivated users)
+- [ ] Optional: export activity CSV via `/api/admin/activity-export`
 
 ## Sign-off
 
