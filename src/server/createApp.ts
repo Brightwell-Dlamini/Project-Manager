@@ -46,6 +46,7 @@ import {
   type RequestWithId,
 } from '../middleware/security.ts';
 import { registerExtendedRoutes } from './extendedRoutes.ts';
+import { registerAdminRoutes } from './adminRoutes.ts';
 
 const BLOCKED_EXTENSIONS = new Set([
   '.exe',
@@ -354,6 +355,9 @@ export function createApiApp(options?: {
     upload: upload.single('file'),
     parseId,
   });
+
+  // Admin polish routes (activity export, etc.)
+  registerAdminRoutes(app);
 
   // Multer error handler
   app.use(
