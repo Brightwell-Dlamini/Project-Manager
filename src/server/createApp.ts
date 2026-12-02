@@ -336,7 +336,11 @@ export function createApiApp(options?: {
   });
 
   // Extended routes: project mutations, tasks, AI plan, subtasks, comments, attachments
-  registerExtendedRoutes(app, { broadcast, upload, parseId });
+  registerExtendedRoutes(app, {
+    broadcast,
+    upload: upload.single('file'),
+    parseId,
+  });
 
   // Multer error handler
   app.use(
