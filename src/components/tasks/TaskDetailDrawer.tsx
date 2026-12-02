@@ -797,7 +797,7 @@ export function TaskDetailDrawer({
 
                 {bundle.attachments.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    No files attached yet (up to 10 MB per file).
+                    No files attached yet (stored in private workspace storage).
                   </p>
                 ) : (
                   <div className="divide-y divide-stone-100 dark:divide-slate-800 border border-stone-200/90 dark:border-slate-800 rounded-xl">

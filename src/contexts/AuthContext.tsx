@@ -8,6 +8,7 @@ interface AuthContextValue {
   firebaseUser: User | null;
   profile: Profile | null;
   workspace: WorkspaceSettings | null;
+  realtimeMode: 'websocket' | 'polling';
   loading: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
@@ -21,14 +22,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
+  const [realtimeMode, setRealtimeMode] = useState<'websocket' | 'polling'>('websocket');
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const loadWorkspaceProfile = useCallback(async () => {
     try {
-      const data = await apiFetch<{ profile: Profile; workspace: WorkspaceSettings }>('/api/me');
+      const data = await apiFetch<{
+        profile: Profile;
+        workspace: WorkspaceSettings;
+        realtimeMode?: 'websocket' | 'polling';
+      }>('/api/me');
       setProfile(data.profile);
       setWorkspace(data.workspace);
+      setRealtimeMode(data.realtimeMode === 'polling' ? 'polling' : 'websocket');
       setAuthError(null);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
@@ -80,6 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseUser,
         profile,
         workspace,
+        realtimeMode,
         loading,
         authError,
         signInWithGoogle,

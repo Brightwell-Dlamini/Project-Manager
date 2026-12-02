@@ -47,7 +47,7 @@ function getInitialTheme(): boolean {
 }
 
 function WorkspaceShell() {
-  const { profile, loading, signOut } = useAuth();
+  const { profile, realtimeMode, loading, signOut } = useAuth();
 
   const [section, setSection] = useState<NavSection>('overview');
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
@@ -147,7 +147,20 @@ function WorkspaceShell() {
     [section, activeProjectId, selectedTaskId],
   );
 
-  useRealtime(Boolean(profile), handleRealtimeEvent);
+  const handlePollRefresh = useCallback(() => {
+    setRefreshSignal((s) => s + 1);
+    if (selectedTaskId) {
+      setTaskDrawerTick((t) => t + 1);
+    }
+    if (section === 'project_detail' && activeProjectId) {
+      setIncomingTaskEvent((prev) => ({
+        type: 'project_updated',
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    }
+  }, [section, activeProjectId, selectedTaskId]);
+
+  useRealtime(Boolean(profile), realtimeMode, handleRealtimeEvent, handlePollRefresh);
 
   if (loading) {
     return (
