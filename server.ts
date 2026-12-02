@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { createApiApp } from './src/server/createApp.ts';
 import { broadcastProjectEvent, setupRealtimeWebSocket } from './src/lib/realtime.ts';
+import { logger } from './src/lib/logger.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -86,8 +87,17 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`SM3 Flow server running on http://0.0.0.0:${PORT}`);
+    logger.info('server_started', {
+      port: PORT,
+      env: process.env.NODE_ENV || 'development',
+      realtime: process.env.VERCEL ? 'polling' : 'websocket',
+    });
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  logger.error('server_start_failed', {
+    error: err instanceof Error ? err.message : String(err),
+  });
+  process.exit(1);
+});
