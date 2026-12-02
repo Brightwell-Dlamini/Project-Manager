@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
-import type { Profile, Project, TaskItem, TaskStatus } from '../../types/domain';
+import type { Profile, Project, TaskItem, TaskPriority, TaskStatus } from '../../types/domain';
 import { Avatar, Button, Input, Select } from '../ui/Primitives';
 import { CompletionRing, PipelineDistributionBar } from '../ui/DataViz';
 import { KanbanBoard } from '../views/KanbanBoard';
@@ -180,6 +180,21 @@ export function ProjectWorkspace({
     } catch (err) {
       setTasks(previous);
       setError(err instanceof Error ? err.message : 'Failed to update status');
+    }
+  };
+
+  const handlePriorityChange = async (taskId: number, priority: TaskPriority) => {
+    const previous = tasks;
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, priority } : t)));
+    try {
+      const res = await apiFetch<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ priority }),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+    } catch (err) {
+      setTasks(previous);
+      setError(err instanceof Error ? err.message : 'Failed to update priority');
     }
   };
 
@@ -425,6 +440,7 @@ export function ProjectWorkspace({
           team={team}
           onSelectTask={onSelectTask}
           onUpdateStatus={handleStatusChange}
+          onUpdatePriority={handlePriorityChange}
         />
       )}
 

@@ -133,9 +133,9 @@ export function TaskFormModal({
               value={priority}
               onChange={(e) => setPriority(e.target.value as TaskPriority)}
             >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
               <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
               <option value="urgent">Urgent</option>
             </Select>
           </div>

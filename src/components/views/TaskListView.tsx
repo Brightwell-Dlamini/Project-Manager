@@ -11,7 +11,7 @@ import type { Profile, TaskItem, TaskPriority, TaskStatus } from '../../types/do
 import { Avatar, Input, Select } from '../ui/Primitives';
 import { PrioritySignal } from '../ui/DataViz';
 
-type SortField = 'title' | 'status' | 'priority' | 'dueDate' | 'assignee';
+export type SortField = 'title' | 'status' | 'priority' | 'dueDate' | 'assignee';
 type QuickView = 'all' | 'open' | 'overdue' | 'milestones';
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
@@ -35,28 +35,63 @@ export function TaskListView({
   showProjectColumn = false,
   onSelectTask,
   onUpdateStatus,
+  onUpdatePriority,
+  sortField: controlledSortField,
+  sortAsc: controlledSortAsc,
+  onSortChange,
 }: {
   tasks: TaskItem[];
   team: Profile[];
   showProjectColumn?: boolean;
   onSelectTask: (taskId: number) => void;
   onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>;
+  onUpdatePriority?: (taskId: number, priority: TaskPriority) => Promise<void>;
+  sortField?: SortField;
+  sortAsc?: boolean;
+  onSortChange?: (field: SortField, asc: boolean) => void;
 }) {
   const [quickView, setQuickView] = useState<QuickView>('all');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
-  const [sortField, setSortField] = useState<SortField>('dueDate');
-  const [sortAsc, setSortAsc] = useState(true);
+  const [internalSortField, setInternalSortField] = useState<SortField>('dueDate');
+  const [internalSortAsc, setInternalSortAsc] = useState(true);
+
+  const sortField = controlledSortField ?? internalSortField;
+  const sortAsc = controlledSortAsc ?? internalSortAsc;
+
+  const setSort = (field: SortField, asc: boolean) => {
+    if (onSortChange) {
+      onSortChange(field, asc);
+    } else {
+      setInternalSortField(field);
+      setInternalSortAsc(asc);
+    }
+  };
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
-      setSortAsc(!sortAsc);
+      setSort(field, !sortAsc);
     } else {
-      setSortField(field);
-      setSortAsc(true);
+      setSort(field, field !== 'priority');
     }
+  };
+
+  const sortSelectValue =
+    sortField === 'priority'
+      ? sortAsc
+        ? 'priority-asc'
+        : 'priority-desc'
+      : sortField === 'dueDate'
+        ? sortAsc
+          ? 'dueDate-asc'
+          : 'dueDate-desc'
+        : `${sortField}-${sortAsc ? 'asc' : 'desc'}`;
+
+  const handleSortSelect = (value: string) => {
+    const [field, dir] = value.split('-') as [SortField, 'asc' | 'desc'];
+    setSort(field, dir === 'asc');
   };
 
   const filteredAndSorted = useMemo(() => {
@@ -89,14 +124,20 @@ export function TaskListView({
       let cmp = 0;
       if (sortField === 'title') cmp = a.title.localeCompare(b.title);
       else if (sortField === 'status') cmp = STATUS_RANK[a.status] - STATUS_RANK[b.status];
-      else if (sortField === 'priority')
+      else if (sortField === 'priority') {
         cmp = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-      else if (sortField === 'assignee') {
+      } else if (sortField === 'assignee') {
         cmp = (a.assignee?.fullName ?? 'zzz').localeCompare(b.assignee?.fullName ?? 'zzz');
       } else {
         cmp = (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99');
       }
-      return sortAsc ? cmp : -cmp;
+
+      if (cmp !== 0) return sortAsc ? cmp : -cmp;
+
+      // Consistent tie-breaker: due date ascending, then board position
+      const dateCmp = (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99');
+      if (dateCmp !== 0) return dateCmp;
+      return a.position - b.position;
     });
   }, [tasks, quickView, search, statusFilter, priorityFilter, assigneeFilter, sortField, sortAsc]);
 
@@ -134,9 +175,9 @@ export function TaskListView({
         </span>
       </div>
 
-      {/* Filter Toolbar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="relative lg:col-span-2">
+      {/* Filter & Sort Toolbar */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="relative sm:col-span-2 lg:col-span-2">
           <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             value={search}
@@ -157,10 +198,10 @@ export function TaskListView({
 
         <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
           <option value="all">All Priorities</option>
-          <option value="urgent">Urgent</option>
           <option value="high">High</option>
           <option value="medium">Medium</option>
           <option value="low">Low</option>
+          <option value="urgent">Urgent</option>
         </Select>
 
         <Select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)}>
@@ -173,6 +214,19 @@ export function TaskListView({
                 {m.fullName || m.email}
               </option>
             ))}
+        </Select>
+
+        <Select
+          aria-label="Sort tasks"
+          value={sortSelectValue}
+          onChange={(e) => handleSortSelect(e.target.value)}
+        >
+          <option value="priority-desc">Sort: Priority (High → Low)</option>
+          <option value="priority-asc">Sort: Priority (Low → High)</option>
+          <option value="dueDate-asc">Sort: Due Date (Earliest)</option>
+          <option value="dueDate-desc">Sort: Due Date (Latest)</option>
+          <option value="status-asc">Sort: Status</option>
+          <option value="title-asc">Sort: Title (A–Z)</option>
         </Select>
       </div>
 
@@ -241,11 +295,35 @@ export function TaskListView({
                   <ChevronRight className="h-4 w-4 text-slate-400 shrink-0 mt-1" />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pl-7">
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 pl-7">
+                  <div
+                    className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <span className="inline-flex items-center gap-1.5">
                       <PrioritySignal priority={task.priority} />
-                      <span className={cn('font-medium', priority.textClass)}>{priority.label}</span>
+                      {onUpdatePriority ? (
+                        <select
+                          aria-label={`Priority for ${task.title}`}
+                          value={task.priority}
+                          onChange={(e) =>
+                            void onUpdatePriority(task.id, e.target.value as TaskPriority)
+                          }
+                          className={cn(
+                            'min-h-[32px] rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-xs font-medium cursor-pointer',
+                            priority.textClass,
+                          )}
+                        >
+                          <option value="high">High</option>
+                          <option value="medium">Medium</option>
+                          <option value="low">Low</option>
+                          <option value="urgent">Urgent</option>
+                        </select>
+                      ) : (
+                        <span className={cn('font-medium', priority.textClass)}>
+                          {priority.label}
+                        </span>
+                      )}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span
@@ -442,12 +520,36 @@ export function TaskListView({
                         </select>
                       </td>
 
-                      <td className="py-2.5 px-4 whitespace-nowrap">
+                      <td
+                        className="py-2.5 px-4 whitespace-nowrap"
+                        onClick={(e) => {
+                          if (onUpdatePriority) e.stopPropagation();
+                        }}
+                      >
                         <span className="inline-flex items-center gap-1.5">
                           <PrioritySignal priority={task.priority} />
-                          <span className={cn('text-xs font-medium', priority.textClass)}>
-                            {priority.label}
-                          </span>
+                          {onUpdatePriority ? (
+                            <select
+                              aria-label={`Priority for ${task.title}`}
+                              value={task.priority}
+                              onChange={(e) =>
+                                void onUpdatePriority(task.id, e.target.value as TaskPriority)
+                              }
+                              className={cn(
+                                'rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-medium cursor-pointer',
+                                priority.textClass,
+                              )}
+                            >
+                              <option value="high">High</option>
+                              <option value="medium">Medium</option>
+                              <option value="low">Low</option>
+                              <option value="urgent">Urgent</option>
+                            </select>
+                          ) : (
+                            <span className={cn('text-xs font-medium', priority.textClass)}>
+                              {priority.label}
+                            </span>
+                          )}
                         </span>
                       </td>
 

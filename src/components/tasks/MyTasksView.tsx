@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, CalendarDays, List, Loader2, Sparkles } from 'lucide-react';
+import {
+  ArrowDownWideNarrow,
+  ArrowRight,
+  ArrowUpNarrowWide,
+  CalendarDays,
+  List,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { cn, isTaskOverdue } from '../../lib/utils';
-import type { MyFocusPlan, Profile, TaskItem, TaskStatus } from '../../types/domain';
+import type { MyFocusPlan, Profile, TaskItem, TaskPriority, TaskStatus } from '../../types/domain';
 import { Button } from '../ui/Primitives';
 import { CompletionRing } from '../ui/DataViz';
-import { TaskListView } from '../views/TaskListView';
+import { TaskListView, type SortField } from '../views/TaskListView';
 import { TaskCalendarView } from '../views/TaskCalendarView';
 
 export function MyTasksView({
@@ -20,6 +28,8 @@ export function MyTasksView({
 }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
+  const [sortField, setSortField] = useState<SortField>('priority');
+  const [sortAsc, setSortAsc] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,6 +67,20 @@ export function MyTasksView({
     }
   };
 
+  const handleUpdatePriority = async (taskId: number, priority: TaskPriority) => {
+    const previous = tasks;
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, priority } : t)));
+    try {
+      const res = await apiFetch<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ priority }),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+    } catch {
+      setTasks(previous);
+    }
+  };
+
   const handleGenerateFocus = async () => {
     setFocusLoading(true);
     setFocusError(null);
@@ -77,11 +101,33 @@ export function MyTasksView({
     const total = tasks.length;
     const done = tasks.filter((t) => t.status === 'done').length;
     const open = total - done;
+    const highPriority = tasks.filter(
+      (t) => t.status !== 'done' && (t.priority === 'high' || t.priority === 'urgent'),
+    ).length;
     const overdue = tasks.filter((t) => isTaskOverdue(t.dueDate, t.status)).length;
     const dueToday = tasks.filter((t) => t.status !== 'done' && t.dueDate === today).length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { total, done, open, overdue, dueToday, pct };
+    return { total, done, open, highPriority, overdue, dueToday, pct };
   }, [tasks]);
+
+  const calendarTasks = useMemo(() => {
+    const rank: Record<TaskPriority, number> = { urgent: 4, high: 3, medium: 2, low: 1 };
+    if (sortField !== 'priority') return tasks;
+    return [...tasks].sort((a, b) => {
+      const cmp = rank[a.priority] - rank[b.priority];
+      if (cmp !== 0) return sortAsc ? cmp : -cmp;
+      return (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99');
+    });
+  }, [tasks, sortField, sortAsc]);
+
+  const togglePrioritySort = () => {
+    if (sortField === 'priority') {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortField('priority');
+      setSortAsc(false);
+    }
+  };
 
   return (
     <motion.div
@@ -99,7 +145,7 @@ export function MyTasksView({
               Assigned to You
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              {stats.open} open · {stats.dueToday} due today
+              {stats.open} open · {stats.highPriority} high priority · {stats.dueToday} due today
               {stats.overdue > 0 ? (
                 <span className="text-red-600 dark:text-red-400 font-semibold">
                   {' '}
@@ -111,6 +157,30 @@ export function MyTasksView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={togglePrioritySort}
+            className={cn(
+              'inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer',
+              sortField === 'priority'
+                ? 'border-[#C59436]/60 bg-[#C59436]/10 text-[#9E721F] dark:text-[#E0B153]'
+                : 'border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-slate-800',
+            )}
+          >
+            {sortField === 'priority' && sortAsc ? (
+              <ArrowUpNarrowWide className="h-3.5 w-3.5" />
+            ) : (
+              <ArrowDownWideNarrow className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {sortField === 'priority'
+                ? sortAsc
+                  ? 'Priority: Low → High'
+                  : 'Priority: High → Low'
+                : 'Reorder by Priority'}
+            </span>
+          </button>
+
           <Button
             size="sm"
             variant="accent"
@@ -243,9 +313,16 @@ export function MyTasksView({
           showProjectColumn
           onSelectTask={onSelectTask}
           onUpdateStatus={handleUpdateStatus}
+          onUpdatePriority={handleUpdatePriority}
+          sortField={sortField}
+          sortAsc={sortAsc}
+          onSortChange={(field, asc) => {
+            setSortField(field);
+            setSortAsc(asc);
+          }}
         />
       ) : (
-        <TaskCalendarView tasks={tasks} onSelectTask={onSelectTask} />
+        <TaskCalendarView tasks={calendarTasks} onSelectTask={onSelectTask} />
       )}
     </motion.div>
   );
