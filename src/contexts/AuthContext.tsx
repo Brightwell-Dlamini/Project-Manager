@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { getSupabaseClient } from '../lib/supabase';
+import { getSupabaseClient, isGoogleProviderEnabled } from '../lib/supabase';
 import { apiFetch, ApiError } from '../lib/api';
 import type { Profile, WorkspaceSettings } from '../types/domain';
 
 interface AuthContextValue {
   authUser: User | null;
   authConfigured: boolean;
+  googleEnabled: boolean;
   profile: Profile | null;
   workspace: WorkspaceSettings | null;
   realtimeMode: 'websocket' | 'polling';
@@ -29,6 +30,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authConfigured, setAuthConfigured] = useState(true);
+  const [googleEnabled, setGoogleEnabled] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
   const [realtimeMode, setRealtimeMode] = useState<'websocket' | 'polling'>('websocket');
@@ -84,6 +86,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setAuthConfigured(true);
+
+      const providerEnabled = await isGoogleProviderEnabled();
+      if (active && providerEnabled !== null) {
+        setGoogleEnabled(providerEnabled);
+      }
 
       const { data } = await client.auth.getSession();
       if (!active) return;
@@ -170,6 +177,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthError('Supabase Auth is not configured yet.');
       return;
     }
+
+    const enabled = await isGoogleProviderEnabled();
+    if (enabled === false) {
+      setGoogleEnabled(false);
+      setAuthError(
+        'Google sign-in is not enabled in your Supabase project yet. Use Email & Password above, or enable Google under Supabase → Authentication → Providers → Google.',
+      );
+      return;
+    }
+
     const { error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -195,6 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         authUser,
         authConfigured,
+        googleEnabled,
         profile,
         workspace,
         realtimeMode,

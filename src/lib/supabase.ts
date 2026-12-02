@@ -1,9 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 let cachedClient: SupabaseClient | null = null;
+let cachedConfig: { url: string; anonKey: string } | null = null;
 let clientPromise: Promise<SupabaseClient | null> | null = null;
 
 function buildClient(url: string, anonKey: string): SupabaseClient {
+  cachedConfig = { url, anonKey };
   return createClient(url, anonKey, {
     auth: {
       persistSession: true,
@@ -64,4 +66,24 @@ export async function getSupabaseAccessToken(): Promise<string | null> {
   if (!client) return null;
   const { data } = await client.auth.getSession();
   return data.session?.access_token ?? null;
+}
+
+export async function isGoogleProviderEnabled(): Promise<boolean | null> {
+  await getSupabaseClient();
+  if (!cachedConfig) return null;
+
+  try {
+    const res = await fetch(`${cachedConfig.url}/auth/v1/settings`, {
+      headers: { apikey: cachedConfig.anonKey },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { external?: Record<string, boolean> };
+    if (typeof data?.external?.google === 'boolean') {
+      return data.external.google;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
