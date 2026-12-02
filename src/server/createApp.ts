@@ -6,51 +6,22 @@ import { sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   canUserAccessProject,
-  createAttachmentRecord,
-  createCommentRecord,
   createInvitationRecord,
   createProjectRecord,
-  createSubtaskRecord,
-  createTaskRecord,
-  deleteAttachmentRecord,
-  deleteCommentRecord,
   deleteInvitationRecord,
-  deleteProjectRecord,
-  deleteSubtaskRecord,
-  deleteTaskRecord,
-  getAttachmentById,
   getDashboardSummary,
   getOrInitWorkspaceSettings,
   getProjectById,
-  getTaskById,
-  listActivityLogsForTask,
   listAllProfiles,
-  listAttachmentsForTask,
-  listCommentsForTask,
   listInvitationsRecord,
   listProjectsForUser,
-  listSubtasksForTask,
-  listTasksForProject,
   listTasksForUser,
-  setProjectMembersRecord,
   updateProfileRecord,
-  updateProjectRecord,
-  updateSubtaskRecord,
-  updateTaskRecord,
   updateWorkspaceSettingsRecord,
 } from '../db/repository.ts';
 import {
-  aiCommitPlanSchema,
-  aiProjectPlanRequestSchema,
-  createCommentSchema,
   createInvitationSchema,
   createProjectSchema,
-  createSubtaskSchema,
-  createTaskSchema,
-  updateProjectMembersSchema,
-  updateProjectSchema,
-  updateSubtaskSchema,
-  updateTaskSchema,
   updateTeamMemberSchema,
   updateWorkspaceSettingsSchema,
 } from '../lib/validations.ts';
@@ -63,14 +34,7 @@ import {
 import {
   generateExecutiveBrief,
   generateMyFocusPlan,
-  generateProjectTaskPlan,
-  generateTaskBreakdown,
 } from '../lib/ai.ts';
-import {
-  deleteAttachmentObject,
-  readAttachmentBuffer,
-  saveAttachmentBuffer,
-} from '../lib/storage.ts';
 import type { RealtimeEvent } from '../types/domain.ts';
 import { logger } from '../lib/logger.ts';
 import {
@@ -79,6 +43,7 @@ import {
   securityHeaders,
   type RequestWithId,
 } from '../middleware/security.ts';
+import { registerExtendedRoutes } from './extendedRoutes.ts';
 
 const BLOCKED_EXTENSIONS = new Set([
   '.exe',
@@ -170,7 +135,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // Update own profile name / department (role protected on server)
   app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
     try {
       const parsed = updateTeamMemberSchema
@@ -190,7 +154,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // Dashboard analytics
   app.get('/api/dashboard', requireAuth, async (req: AuthRequest, res) => {
     try {
       const summary = await getDashboardSummary(req.profile!);
@@ -201,7 +164,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // SM3 Intelligence: Executive Brief
   app.post('/api/ai/executive-brief', requireAuth, async (req: AuthRequest, res) => {
     try {
       const summary = await getDashboardSummary(req.profile!);
@@ -213,7 +175,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // SM3 Intelligence: Personal Daily Focus Plan
   app.post('/api/ai/my-focus', requireAuth, async (req: AuthRequest, res) => {
     try {
       const tasks = await listTasksForUser(req.profile!);
@@ -225,7 +186,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // Team directory (accessible to all active company users for @mentions and assignees)
   app.get('/api/team', requireAuth, async (_req: AuthRequest, res) => {
     try {
       const members = await listAllProfiles();
@@ -236,25 +196,21 @@ export function createApiApp(options?: {
     }
   });
 
-  // Admin: update member role, department, or active status
   app.patch('/api/team/:userId', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
     const userId = parseId(req.params.userId);
     if (!userId) {
       res.status(400).json({ error: 'Invalid user ID' });
       return;
     }
-
     const parsed = updateTeamMemberSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid update payload' });
       return;
     }
-
     if (userId === req.profile!.id && parsed.data.isActive === false) {
       res.status(400).json({ error: 'You cannot deactivate your own administrator account.' });
       return;
     }
-
     try {
       const updated = await updateProfileRecord(userId, parsed.data);
       if (!updated) {
@@ -268,7 +224,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // Admin: invitations & workspace access policy
   app.get('/api/invitations', requireAuth, requireAdmin, async (_req: AuthRequest, res) => {
     try {
       const [invites, settings] = await Promise.all([
@@ -288,7 +243,6 @@ export function createApiApp(options?: {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid invitation' });
       return;
     }
-
     try {
       const invitation = await createInvitationRecord(req.profile!.id, parsed.data);
       res.status(201).json({ invitation });
@@ -332,7 +286,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // Projects CRUD
   app.get('/api/projects', requireAuth, async (req: AuthRequest, res) => {
     try {
       const projects = await listProjectsForUser(req.profile!);
@@ -382,9 +335,8 @@ export function createApiApp(options?: {
     }
   });
 
-  // CONTINUED IN NEXT COMMIT - partial restore of core routes
-  // The remaining routes (project update/members/delete, tasks, AI plan, subtasks, comments, attachments)
-  // will be restored in the immediate follow-up commit to stay within payload limits.
+  // Extended routes: project mutations, tasks, AI plan, subtasks, comments, attachments
+  registerExtendedRoutes(app, { broadcast, upload, parseId });
 
   // Multer error handler
   app.use(
