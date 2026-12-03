@@ -13,7 +13,7 @@ export function SM3Logo({
     <div className={cn('inline-flex items-center gap-2.5 shrink-0 select-none', className)}>
       <div className="rounded-lg bg-white px-2 py-1 border border-stone-200/90 dark:border-slate-700/80 shadow-[0_1px_2px_rgba(15,23,42,0.05)] shrink-0">
         <img
-          src="/assets/aistudio/logo_45e4b09e.png"
+          src="/logo.png"
           alt="SM3 The Creative Entity"
           className={cn(
             'w-auto object-contain block',

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { getSupabaseAccessToken } from '../lib/supabase';
 import type { RealtimeEvent } from '../types/domain';
 
-const POLL_INTERVAL_MS = 15000;
+const POLL_INTERVAL_MS = 30000;
 
 export function useRealtime(
   enabled: boolean,
@@ -28,6 +28,8 @@ export function useRealtime(
 
     const startPolling = () => {
       if (pollTimer !== null || disposed) return;
+      // Interval only — do not force a refetch every time the tab becomes visible,
+      // which felt like a full page refresh when switching Chrome tabs.
       pollTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') {
           pollRef.current?.();
@@ -35,19 +37,10 @@ export function useRealtime(
       }, POLL_INTERVAL_MS);
     };
 
-    const handleVisibilityChange = () => {
-      if (activeMode === 'polling' && document.visibilityState === 'visible') {
-        pollRef.current?.();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
     if (activeMode === 'polling') {
       startPolling();
       return () => {
         disposed = true;
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
         if (pollTimer !== null) window.clearInterval(pollTimer);
       };
     }
@@ -81,7 +74,7 @@ export function useRealtime(
         socket.onclose = () => {
           if (disposed) return;
           // If WebSocket is unsupported by hosting (e.g. serverless) and never opened,
-          // gracefully switch to visibility-aware polling without reconnect spam.
+          // gracefully switch to polling without reconnect spam.
           if (!openedOnce && attempt >= 1) {
             activeMode = 'polling';
             startPolling();
@@ -103,7 +96,6 @@ export function useRealtime(
 
     return () => {
       disposed = true;
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (pollTimer !== null) window.clearInterval(pollTimer);
       if (

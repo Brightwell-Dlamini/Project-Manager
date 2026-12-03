@@ -11,11 +11,13 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        // 'prompt' avoids forced full-page reload when returning to a background tab
+        // after a new deployment (autoUpdate was reloading the app on focus).
+        registerType: 'prompt',
         includeAssets: [
-          'icon.svg',
+          'favicon.ico',
+          'logo.png',
           'apple-touch-icon.png',
-          'assets/aistudio/logo_45e4b09e.png',
         ],
         manifest: {
           id: '/',
@@ -29,6 +31,12 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           icons: [
+            {
+              src: '/logo.png',
+              sizes: 'any',
+              type: 'image/png',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
@@ -85,7 +93,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
