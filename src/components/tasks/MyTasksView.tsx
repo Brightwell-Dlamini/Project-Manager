@@ -28,7 +28,7 @@ export function MyTasksView({
   onSelectTask: (taskId: number) => void;
   refreshSignal: number;
 }) {
-  const isLead = profile.role === 'admin' || profile.role === 'manager';
+  const isLead = profile?.role === 'admin' || profile?.role === 'manager';
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [scope, setScope] = useState<'workspace' | 'assigned'>('assigned');
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
@@ -178,7 +178,7 @@ export function MyTasksView({
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
               {isLead && scope === 'workspace'
-                ? 'Admin/manager view · reassign from the Assignee column'
+                ? 'Admin/manager view · reassign from the Assignee column · '
                 : null}
               {stats.open} open · {stats.highPriority} high priority · {stats.dueToday} due today
               {stats.overdue > 0 ? (
@@ -348,7 +348,7 @@ export function MyTasksView({
           onSelectTask={onSelectTask}
           onUpdateStatus={handleUpdateStatus}
           onUpdatePriority={handleUpdatePriority}
-          onUpdateAssignee={handleUpdateAssignee}
+          onUpdateAssignee={isLead ? handleUpdateAssignee : undefined}
           sortField={sortField}
           sortAsc={sortAsc}
           onSortChange={(field, asc) => {

@@ -36,6 +36,7 @@ export function TaskListView({
   onSelectTask,
   onUpdateStatus,
   onUpdatePriority,
+  onUpdateAssignee,
   sortField: controlledSortField,
   sortAsc: controlledSortAsc,
   onSortChange,
@@ -46,6 +47,7 @@ export function TaskListView({
   onSelectTask: (taskId: number) => void;
   onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>;
   onUpdatePriority?: (taskId: number, priority: TaskPriority) => Promise<void>;
+  onUpdateAssignee?: (taskId: number, assigneeId: number | null) => Promise<void>;
   sortField?: SortField;
   sortAsc?: boolean;
   onSortChange?: (field: SortField, asc: boolean) => void;
@@ -337,15 +339,47 @@ export function TaskListView({
                   </div>
 
                   <div
-                    className="flex items-center gap-2"
+                    className="flex items-center gap-2 flex-wrap justify-end"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {task.assignee && (
-                      <Avatar
-                        name={task.assignee.fullName || task.assignee.email}
-                        avatarUrl={task.assignee.avatarUrl}
-                        size="xs"
-                      />
+                    {onUpdateAssignee ? (
+                      <div className="flex items-center gap-1.5">
+                        {task.assignee && (
+                          <Avatar
+                            name={task.assignee.fullName || task.assignee.email}
+                            avatarUrl={task.assignee.avatarUrl}
+                            size="xs"
+                          />
+                        )}
+                        <select
+                          aria-label={`Assignee for ${task.title}`}
+                          value={task.assigneeId ?? ''}
+                          onChange={(e) =>
+                            void onUpdateAssignee(
+                              task.id,
+                              e.target.value ? Number(e.target.value) : null,
+                            )
+                          }
+                          className="min-h-[36px] max-w-[140px] rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200 cursor-pointer"
+                        >
+                          <option value="">Unassigned</option>
+                          {team
+                            .filter((m) => m.isActive || m.id === task.assigneeId)
+                            .map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.fullName || m.email}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    ) : (
+                      task.assignee && (
+                        <Avatar
+                          name={task.assignee.fullName || task.assignee.email}
+                          avatarUrl={task.assignee.avatarUrl}
+                          size="xs"
+                        />
+                      )
                     )}
                     <select
                       aria-label={`Status for ${task.title}`}
@@ -553,8 +587,43 @@ export function TaskListView({
                         </span>
                       </td>
 
-                      <td className="py-2.5 px-4 whitespace-nowrap">
-                        {task.assignee ? (
+                      <td
+                        className="py-2.5 px-4 whitespace-nowrap"
+                        onClick={(e) => {
+                          if (onUpdateAssignee) e.stopPropagation();
+                        }}
+                      >
+                        {onUpdateAssignee ? (
+                          <div className="flex items-center gap-2">
+                            {task.assignee && (
+                              <Avatar
+                                name={task.assignee.fullName || task.assignee.email}
+                                avatarUrl={task.assignee.avatarUrl}
+                                size="xs"
+                              />
+                            )}
+                            <select
+                              aria-label={`Assignee for ${task.title}`}
+                              value={task.assigneeId ?? ''}
+                              onChange={(e) =>
+                                void onUpdateAssignee(
+                                  task.id,
+                                  e.target.value ? Number(e.target.value) : null,
+                                )
+                              }
+                              className="max-w-[170px] rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-200 cursor-pointer"
+                            >
+                              <option value="">Unassigned</option>
+                              {team
+                                .filter((m) => m.isActive || m.id === task.assigneeId)
+                                .map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.fullName || m.email}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        ) : task.assignee ? (
                           <div className="flex items-center gap-2">
                             <Avatar
                               name={task.assignee.fullName || task.assignee.email}
