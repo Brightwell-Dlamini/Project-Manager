@@ -18,15 +18,19 @@ import { TaskListView, type SortField } from '../views/TaskListView';
 import { TaskCalendarView } from '../views/TaskCalendarView';
 
 export function MyTasksView({
+  profile,
   team,
   onSelectTask,
   refreshSignal,
 }: {
+  profile: Profile;
   team: Profile[];
   onSelectTask: (taskId: number) => void;
   refreshSignal: number;
 }) {
+  const isLead = profile.role === 'admin' || profile.role === 'manager';
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [scope, setScope] = useState<'workspace' | 'assigned'>('assigned');
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
   const [sortField, setSortField] = useState<SortField>('priority');
   const [sortAsc, setSortAsc] = useState(false);
@@ -40,8 +44,11 @@ export function MyTasksView({
   const loadTasks = useCallback(async () => {
     try {
       setError(null);
-      const res = await apiFetch<{ tasks: TaskItem[] }>('/api/my-tasks');
+      const res = await apiFetch<{ tasks: TaskItem[]; scope?: 'workspace' | 'assigned' }>(
+        '/api/my-tasks',
+      );
       setTasks(res.tasks);
+      setScope(res.scope === 'workspace' ? 'workspace' : 'assigned');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load your tasks');
     } finally {
@@ -74,6 +81,32 @@ export function MyTasksView({
       const res = await apiFetch<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
         method: 'PATCH',
         body: JSON.stringify({ priority }),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+    } catch {
+      setTasks(previous);
+    }
+  };
+
+  const handleUpdateAssignee = async (taskId: number, assigneeId: number | null) => {
+    const previous = tasks;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              assigneeId,
+              assignee: assigneeId
+                ? team.find((m) => m.id === assigneeId) ?? t.assignee
+                : undefined,
+            }
+          : t,
+      ),
+    );
+    try {
+      const res = await apiFetch<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ assigneeId }),
       });
       setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
     } catch {
@@ -136,15 +169,17 @@ export function MyTasksView({
       transition={{ duration: 0.2 }}
       className="space-y-6"
     >
-      {/* Personal Focus Summary Strip */}
       <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <CompletionRing percentage={stats.pct} size={58} strokeWidth={5} label="Done" />
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Assigned to You
+              {scope === 'workspace' ? 'All workspace tasks' : 'Assigned to you'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              {isLead && scope === 'workspace'
+                ? 'Admin/manager view · reassign from the Assignee column'
+                : null}
               {stats.open} open · {stats.highPriority} high priority · {stats.dueToday} due today
               {stats.overdue > 0 ? (
                 <span className="text-red-600 dark:text-red-400 font-semibold">
@@ -231,7 +266,6 @@ export function MyTasksView({
         </div>
       </section>
 
-      {/* AI Daily Focus Sequence */}
       {(focusPlan || focusError) && (
         <motion.section
           initial={{ opacity: 0, y: 6 }}
@@ -314,6 +348,7 @@ export function MyTasksView({
           onSelectTask={onSelectTask}
           onUpdateStatus={handleUpdateStatus}
           onUpdatePriority={handleUpdatePriority}
+          onUpdateAssignee={handleUpdateAssignee}
           sortField={sortField}
           sortAsc={sortAsc}
           onSortChange={(field, asc) => {
