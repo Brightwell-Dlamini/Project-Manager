@@ -1,0 +1,116 @@
+/**
+ * In-app notifications (assignment, mentions later).
+ */
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { db, describeDatabaseError } from './index.ts';
+import { ensureDatabaseSchema } from './schemaBootstrap.ts';
+
+export type AppNotification = {
+  id: number;
+  userId: number;
+  type: string;
+  title: string;
+  body: string;
+  taskId: number | null;
+  projectId: number | null;
+  isRead: boolean;
+  createdAt: string;
+};
+
+async function ensureNotificationsTable(): Promise<void> {
+  await ensureDatabaseSchema();
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      type TEXT NOT NULL DEFAULT 'info',
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+      project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS notifications_user_created_idx
+      ON notifications (user_id, created_at DESC)
+  `);
+}
+
+export async function createNotification(input: {
+  userId: number;
+  type: string;
+  title: string;
+  body: string;
+  taskId?: number | null;
+  projectId?: number | null;
+}): Promise<void> {
+  try {
+    await ensureNotificationsTable();
+    await db.execute(sql`
+      INSERT INTO notifications (user_id, type, title, body, task_id, project_id)
+      VALUES (
+        ${input.userId},
+        ${input.type},
+        ${input.title},
+        ${input.body},
+        ${input.taskId ?? null},
+        ${input.projectId ?? null}
+      )
+    `);
+  } catch (error) {
+    console.warn('createNotification failed:', describeDatabaseError(error));
+  }
+}
+
+export async function listNotificationsForUser(
+  userId: number,
+  limit = 30,
+): Promise<AppNotification[]> {
+  await ensureNotificationsTable();
+  const result = await db.execute(sql`
+    SELECT id, user_id, type, title, body, task_id, project_id, is_read, created_at
+    FROM notifications
+    WHERE user_id = ${userId}
+    ORDER BY created_at DESC
+    LIMIT ${limit}
+  `);
+  const rows = (result as unknown as { rows?: Array<Record<string, unknown>> }).rows
+    ?? (Array.isArray(result) ? (result as Array<Record<string, unknown>>) : []);
+
+  return rows.map((row) => ({
+    id: Number(row.id),
+    userId: Number(row.user_id),
+    type: String(row.type),
+    title: String(row.title),
+    body: String(row.body ?? ''),
+    taskId: row.task_id == null ? null : Number(row.task_id),
+    projectId: row.project_id == null ? null : Number(row.project_id),
+    isRead: Boolean(row.is_read),
+    createdAt:
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : String(row.created_at ?? new Date().toISOString()),
+  }));
+}
+
+export async function markNotificationRead(userId: number, id: number): Promise<boolean> {
+  await ensureNotificationsTable();
+  const result = await db.execute(sql`
+    UPDATE notifications
+    SET is_read = TRUE
+    WHERE id = ${id} AND user_id = ${userId}
+    RETURNING id
+  `);
+  const rows = (result as unknown as { rows?: unknown[] }).rows
+    ?? (Array.isArray(result) ? result : []);
+  return rows.length > 0;
+}
+
+export async function markAllNotificationsRead(userId: number): Promise<void> {
+  await ensureNotificationsTable();
+  await db.execute(sql`
+    UPDATE notifications SET is_read = TRUE WHERE user_id = ${userId} AND is_read = FALSE
+  `);
+}

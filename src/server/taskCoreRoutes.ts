@@ -10,6 +10,7 @@ import {
   deleteTaskRecord,
   getProjectById,
   getTaskById,
+  listProjectsForUser,
   listTasksForProject,
   listTasksForUser,
   updateTaskRecord,
@@ -27,6 +28,7 @@ import {
 } from '../middleware/auth.ts';
 import { generateProjectTaskPlan } from '../lib/ai.ts';
 import type { RealtimeEvent } from '../types/domain.ts';
+import { createNotification } from '../db/notifications.ts';
 
 export type RouteDeps = {
   broadcast: (event: RealtimeEvent) => void;
@@ -39,8 +41,22 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
 
   app.get('/api/my-tasks', requireAuth, async (req: AuthRequest, res) => {
     try {
-      const tasks = await listTasksForUser(req.profile!);
-      res.json({ tasks });
+      const profile = req.profile!;
+      // Admins and managers see all tasks across projects they can access.
+      if (profile.role === 'admin' || profile.role === 'manager') {
+        const projects = await listProjectsForUser(profile);
+        const activeIds = projects.filter((p) => !p.isArchived).map((p) => p.id);
+        const batches = await Promise.all(activeIds.map((id) => listTasksForProject(id)));
+        const tasks = batches.flat().sort((a, b) => {
+          const da = a.dueDate ?? '9999-99-99';
+          const db = b.dueDate ?? '9999-99-99';
+          return da.localeCompare(db);
+        });
+        res.json({ tasks, scope: 'workspace' });
+        return;
+      }
+      const tasks = await listTasksForUser(profile);
+      res.json({ tasks, scope: 'assigned' });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load your tasks';
       res.status(500).json({ error: message });
@@ -168,6 +184,16 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
       }
       const { task } = await createTaskRecord(req.profile!.id, parsed.data);
       const hydrated = (await getTaskById(task.id)) ?? task;
+      if (hydrated.assigneeId && hydrated.assigneeId !== req.profile!.id) {
+        await createNotification({
+          userId: hydrated.assigneeId,
+          type: 'task_assigned',
+          title: 'New task assigned to you',
+          body: hydrated.title,
+          taskId: hydrated.id,
+          projectId: hydrated.projectId,
+        });
+      }
       broadcast({ type: 'task:created', projectId: parsed.data.projectId, task: hydrated });
       res.status(201).json({ task: hydrated });
     } catch (error: unknown) {
@@ -195,6 +221,16 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
       }
       const { task } = await createTaskRecord(req.profile!.id, parsed.data);
       const hydrated = (await getTaskById(task.id)) ?? task;
+      if (hydrated.assigneeId && hydrated.assigneeId !== req.profile!.id) {
+        await createNotification({
+          userId: hydrated.assigneeId,
+          type: 'task_assigned',
+          title: 'New task assigned to you',
+          body: hydrated.title,
+          taskId: hydrated.id,
+          projectId: hydrated.projectId,
+        });
+      }
       broadcast({ type: 'task:created', projectId, task: hydrated });
       res.status(201).json({ task: hydrated });
     } catch (error: unknown) {
@@ -231,6 +267,24 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         return;
       }
       const hydrated = (await getTaskById(taskId)) ?? updated.task;
+
+      // Notify new assignee when ownership changes
+      if (
+        parsed.data.assigneeId !== undefined &&
+        parsed.data.assigneeId !== null &&
+        parsed.data.assigneeId !== existing.assigneeId &&
+        parsed.data.assigneeId !== req.profile!.id
+      ) {
+        await createNotification({
+          userId: parsed.data.assigneeId,
+          type: 'task_assigned',
+          title: 'Task assigned to you',
+          body: hydrated.title,
+          taskId: hydrated.id,
+          projectId: hydrated.projectId,
+        });
+      }
+
       broadcast({ type: 'task:updated', projectId: existing.projectId, task: hydrated });
       res.json({ task: hydrated });
     } catch (error: unknown) {
