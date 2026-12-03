@@ -28,12 +28,16 @@ export function CompanyDashboard({
   profile,
   onOpenProject,
   onOpenTask,
+  onOpenMyTasks,
+  onOpenProjects,
   onCreateProject,
   refreshSignal,
 }: {
   profile: Profile;
   onOpenProject: (projectId: number) => void;
   onOpenTask: (projectId: number, taskId: number) => void;
+  onOpenMyTasks?: () => void;
+  onOpenProjects?: () => void;
   onCreateProject: () => void;
   refreshSignal: number;
 }) {
@@ -116,7 +120,6 @@ export function CompanyDashboard({
       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
       className="space-y-6 sm:space-y-7"
     >
-      {/* Executive Welcome & Portfolio Pipeline Summary */}
       <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -143,12 +146,7 @@ export function CompanyDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="accent"
-              disabled={briefLoading}
-              onClick={handleGenerateBrief}
-            >
+            <Button size="sm" variant="accent" disabled={briefLoading} onClick={handleGenerateBrief}>
               {briefLoading ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -170,12 +168,9 @@ export function CompanyDashboard({
           </div>
         </div>
 
-        {/* Live 5-Stage Pipeline Distribution */}
         <div className="pt-4 border-t border-stone-200/70 dark:border-slate-800/80">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Company Task Pipeline
-            </span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Company Task Pipeline</span>
             <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {metrics.completedTasks}/{metrics.totalTasks} completed
             </span>
@@ -184,7 +179,6 @@ export function CompanyDashboard({
         </div>
       </section>
 
-      {/* SM3 Intelligence Executive Brief (on-demand live analysis) */}
       {(brief || briefError || briefLoading) && (
         <motion.section
           initial={{ opacity: 0, y: 6 }}
@@ -196,9 +190,7 @@ export function CompanyDashboard({
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#B88424] dark:text-[#E0B153]" />
-              <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                SM3 Intelligence Brief
-              </h2>
+              <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">SM3 Intelligence Brief</h2>
             </div>
             {brief && (
               <button
@@ -208,13 +200,10 @@ export function CompanyDashboard({
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
               >
                 <RefreshCw className={cn('h-3 w-3', briefLoading && 'animate-spin')} />
-                <span className="font-mono text-[11px] tabular-nums">
-                  {formatDateTime(brief.generatedAt)}
-                </span>
+                <span className="font-mono text-[11px] tabular-nums">{formatDateTime(brief.generatedAt)}</span>
               </button>
             )}
           </div>
-
           {briefError ? (
             <p className="text-xs text-red-700 dark:text-red-400">{briefError}</p>
           ) : briefLoading && !brief ? (
@@ -224,15 +213,10 @@ export function CompanyDashboard({
             </div>
           ) : brief ? (
             <div className="space-y-4">
-              <p className="font-display text-base font-medium text-slate-900 dark:text-slate-100 leading-snug">
-                {brief.headline}
-              </p>
-
+              <p className="font-display text-base font-medium text-slate-900 dark:text-slate-100 leading-snug">{brief.headline}</p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-stone-200/70 dark:border-slate-800/80 text-xs">
                 <div className="space-y-1.5">
-                  <h3 className="font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px]">
-                    Immediate Priorities
-                  </h3>
+                  <h3 className="font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px]">Immediate Priorities</h3>
                   <ul className="space-y-1 text-slate-600 dark:text-slate-300 leading-relaxed">
                     {brief.priorities.map((p, i) => (
                       <li key={i} className="flex gap-2">
@@ -242,11 +226,8 @@ export function CompanyDashboard({
                     ))}
                   </ul>
                 </div>
-
                 <div className="space-y-1.5">
-                  <h3 className="font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px]">
-                    Schedule Risks
-                  </h3>
+                  <h3 className="font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px]">Schedule Risks</h3>
                   <ul className="space-y-1 text-slate-600 dark:text-slate-300 leading-relaxed">
                     {brief.risks.map((r, i) => (
                       <li key={i} className="flex gap-2">
@@ -256,14 +237,9 @@ export function CompanyDashboard({
                     ))}
                   </ul>
                 </div>
-
                 <div className="space-y-1.5">
-                  <h3 className="font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px]">
-                    Team Capacity Note
-                  </h3>
-                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {brief.workloadRecommendation}
-                  </p>
+                  <h3 className="font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px]">Team Capacity Note</h3>
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{brief.workloadRecommendation}</p>
                 </div>
               </div>
             </div>
@@ -271,67 +247,54 @@ export function CompanyDashboard({
         </motion.section>
       )}
 
-      {/* KPI Metrics Row */}
       <section aria-label="Company KPIs" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={() => onOpenProjects?.()}
+          className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 text-left hover:border-[#C59436]/60 hover:shadow-sm transition-all cursor-pointer"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Projects</p>
-          <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
-            {metrics.activeProjects}
-          </p>
-          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-            Across departments
-          </p>
-        </div>
+          <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">{metrics.activeProjects}</p>
+          <p className="mt-1 text-[11px] sm:text-xs text-[#9E721F] dark:text-[#E0B153]">View projects →</p>
+        </button>
 
-        <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={() => onOpenMyTasks?.()}
+          className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 text-left hover:border-[#C59436]/60 hover:shadow-sm transition-all cursor-pointer"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Open Tasks</p>
-          <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
-            {metrics.openTasks}
-          </p>
-          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {metrics.totalTasks} total tracked
-          </p>
-        </div>
+          <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">{metrics.openTasks}</p>
+          <p className="mt-1 text-[11px] sm:text-xs text-[#9E721F] dark:text-[#E0B153] tabular-nums">{metrics.totalTasks} total · open list →</p>
+        </button>
 
-        <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={() => onOpenMyTasks?.()}
+          className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 text-left hover:border-[#C59436]/60 hover:shadow-sm transition-all cursor-pointer"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Overdue Tasks</p>
-          <p
-            className={cn(
-              'mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums',
-              metrics.overdueTasks > 0
-                ? 'text-red-600 dark:text-red-400'
-                : 'text-slate-900 dark:text-slate-100',
-            )}
-          >
-            {metrics.overdueTasks}
-          </p>
-          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-            {metrics.overdueTasks > 0 ? 'Needs follow-up' : 'Deadlines nominal'}
-          </p>
-        </div>
+          <p className={cn('mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums', metrics.overdueTasks > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100')}>{metrics.overdueTasks}</p>
+          <p className="mt-1 text-[11px] sm:text-xs text-[#9E721F] dark:text-[#E0B153]">{metrics.overdueTasks > 0 ? 'Review overdue →' : 'All clear · tasks →'}</p>
+        </button>
 
-        <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={() => onOpenMyTasks?.()}
+          className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 text-left hover:border-[#C59436]/60 hover:shadow-sm transition-all cursor-pointer"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Completion Rate</p>
-          <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
-            {metrics.completionRate}%
-          </p>
-          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {metrics.completedTasks} completed
-          </p>
-        </div>
+          <p className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">{metrics.completionRate}%</p>
+          <p className="mt-1 text-[11px] sm:text-xs text-[#9E721F] dark:text-[#E0B153] tabular-nums">{metrics.completedTasks} done · tasks →</p>
+        </button>
       </section>
 
-      {/* Main Analytical Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <section className="xl:col-span-2 sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
           <div className="flex items-center justify-between gap-4 px-4 sm:px-5 py-4 border-b border-stone-200/80 dark:border-slate-800">
             <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Project Health
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Completion progress and schedule status
-              </p>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Project Health</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Completion progress and schedule status</p>
             </div>
             {(profile.role === 'admin' || profile.role === 'manager') && (
               <Button size="sm" variant="secondary" onClick={onCreateProject}>
@@ -344,9 +307,7 @@ export function CompanyDashboard({
           {projectHealth.length === 0 ? (
             <div className="p-10 text-center">
               <FolderKanban className="mx-auto h-8 w-8 text-slate-400" />
-              <p className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">
-                No active projects yet
-              </p>
+              <p className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">No active projects yet</p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {profile.role === 'member'
                   ? 'Projects assigned to you will appear here.'
@@ -363,7 +324,6 @@ export function CompanyDashboard({
             </div>
           ) : (
             <>
-              {/* Mobile Cards (< md) */}
               <div className="md:hidden divide-y divide-stone-100 dark:divide-slate-800">
                 {projectHealth.map((proj) => {
                   const statusInfo = PROJECT_STATUS_META[proj.status];
@@ -376,119 +336,68 @@ export function CompanyDashboard({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            {proj.title}
-                          </div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{proj.title}</div>
                           <div className="text-xs text-slate-500 dark:text-slate-400">
-                            {proj.department} ·{' '}
-                            <span className={statusInfo.textClass}>{statusInfo.label}</span>
+                            {proj.department} · <span className={statusInfo.textClass}>{statusInfo.label}</span>
                           </div>
                         </div>
-                        <span className="font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
-                          {proj.completionRate}%
-                        </span>
+                        <span className="font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">{proj.completionRate}%</span>
                       </div>
-
                       <div className="h-1.5 w-full rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full bg-[#C59436] rounded-full"
-                          style={{ width: `${proj.completionRate}%` }}
-                        />
+                        <div className="h-full bg-[#C59436] rounded-full" style={{ width: `${proj.completionRate}%` }} />
                       </div>
-
                       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                         <span>
-                          {proj.health === 'on_track'
-                            ? 'On Track'
-                            : proj.health === 'at_risk'
-                              ? 'At Risk'
-                              : 'Delayed'}
+                          {proj.health === 'on_track' ? 'On Track' : proj.health === 'at_risk' ? 'At Risk' : 'Delayed'}
                           {proj.overdueTasks > 0 ? ` · ${proj.overdueTasks} overdue` : ''}
                         </span>
-                        <span className="font-mono tabular-nums">
-                          {formatShortDate(proj.endDate)}
-                        </span>
+                        <span className="font-mono tabular-nums">{formatShortDate(proj.endDate)}</span>
                       </div>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Desktop Table (>= md) */}
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-stone-200/80 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
                       <th className="py-2.5 px-5">Project</th>
+                      <th className="py-2.5 px-4">Status</th>
+                      <th className="py-2.5 px-4">Progress</th>
                       <th className="py-2.5 px-4">Health</th>
-                      <th className="py-2.5 px-4 text-right">Progress</th>
-                      <th className="py-2.5 px-4 text-right">Overdue</th>
-                      <th className="py-2.5 px-5 text-right">Target End</th>
+                      <th className="py-2.5 px-5 text-right">End</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-100 dark:divide-slate-800/80 text-sm">
+                  <tbody className="divide-y divide-stone-100 dark:divide-slate-800 text-sm">
                     {projectHealth.map((proj) => {
                       const statusInfo = PROJECT_STATUS_META[proj.status];
                       return (
                         <tr
                           key={proj.id}
                           onClick={() => onOpenProject(proj.id)}
-                          className="hover:bg-stone-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                          className="hover:bg-stone-50/80 dark:hover:bg-slate-800/40 cursor-pointer"
                         >
                           <td className="py-3 px-5">
-                            <div className="font-medium text-slate-900 dark:text-slate-100">
-                              {proj.title}
-                            </div>
-                            <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                              {proj.department} <span aria-hidden="true">·</span>{' '}
-                              <span className={statusInfo.textClass}>{statusInfo.label}</span>
-                            </div>
+                            <div className="font-medium text-slate-900 dark:text-slate-100">{proj.title}</div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">{proj.department}</div>
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap text-xs font-medium">
-                            {proj.health === 'on_track' && (
-                              <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                On Track
-                              </span>
-                            )}
-                            {proj.health === 'at_risk' && (
-                              <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                                <AlertTriangle className="h-3.5 w-3.5" />
-                                At Risk
-                              </span>
-                            )}
-                            {proj.health === 'delayed' && (
-                              <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400">
-                                <AlertTriangle className="h-3.5 w-3.5" />
-                                Delayed
-                              </span>
-                            )}
+                          <td className="py-3 px-4">
+                            <span className={cn('text-xs font-medium', statusInfo.textClass)}>{statusInfo.label}</span>
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center justify-end gap-2.5">
-                              <div className="w-20 h-1.5 rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
-                                <div
-                                  className="h-full bg-[#C59436] rounded-full"
-                                  style={{ width: `${proj.completionRate}%` }}
-                                />
+                          <td className="py-3 px-4 min-w-[140px]">
+                            <div className="flex items-center gap-2">
+                              <div className="h-1.5 flex-1 rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
+                                <div className="h-full bg-[#C59436] rounded-full" style={{ width: `${proj.completionRate}%` }} />
                               </div>
-                              <span className="font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums w-9 text-right">
-                                {proj.completionRate}%
-                              </span>
+                              <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">{proj.completionRate}%</span>
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">
-                            <span
-                              className={
-                                proj.overdueTasks > 0
-                                  ? 'font-semibold text-red-600 dark:text-red-400'
-                                  : 'text-slate-500 dark:text-slate-400'
-                              }
-                            >
-                              {proj.overdueTasks}
-                            </span>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
+                            {proj.health === 'on_track' ? 'On Track' : proj.health === 'at_risk' ? 'At Risk' : 'Delayed'}
+                            {proj.overdueTasks > 0 ? ` · ${proj.overdueTasks} overdue` : ''}
                           </td>
-                          <td className="py-3 px-5 text-right font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                          <td className="py-3 px-5 text-right font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                             {formatShortDate(proj.endDate)}
                           </td>
                         </tr>
@@ -501,172 +410,82 @@ export function CompanyDashboard({
           )}
         </section>
 
-        {/* Workload Distribution (Stacked bar: Urgent/High vs Standard) */}
-        <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Team Workload
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Open assignments & high-priority load
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 text-[10px] text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#C59436]" />
-                Priority
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-700 dark:bg-slate-400" />
-                Normal
-              </span>
-            </div>
+        <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
+          <div className="px-4 sm:px-5 py-4 border-b border-stone-200/80 dark:border-slate-800">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Team Workload</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Open tasks by teammate</p>
           </div>
-
-          <div className="mt-5 space-y-4">
+          <div className="divide-y divide-stone-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
             {workload.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">No active team members.</p>
+              <p className="p-6 text-xs text-center text-slate-500 dark:text-slate-400">No active assignees yet.</p>
             ) : (
-              workload.map((member) => {
-                const totalPct = Math.round((member.openTasks / maxWorkloadTasks) * 100);
-                const priorityShare =
-                  member.openTasks > 0 ? Math.round((member.urgentOrHigh / member.openTasks) * 100) : 0;
-                return (
-                  <div key={member.userId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Avatar name={member.fullName} avatarUrl={member.avatarUrl} size="xs" />
-                        <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {member.fullName}
-                        </span>
-                      </div>
-                      <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums shrink-0">
-                        {member.openTasks} open
-                        {member.overdueTasks > 0 ? ` · ${member.overdueTasks} overdue` : ''}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
+              workload.map((w) => (
+                <div key={w.userId} className="px-4 sm:px-5 py-3 flex items-center gap-3">
+                  <Avatar name={w.fullName} avatarUrl={w.avatarUrl} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{w.fullName}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{w.department}</div>
+                    <div className="mt-1.5 h-1.5 rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full flex rounded-full overflow-hidden"
-                        style={{ width: `${totalPct}%` }}
-                      >
-                        {member.urgentOrHigh > 0 && (
-                          <div
-                            className={cn(
-                              'h-full',
-                              member.overdueTasks > 0 ? 'bg-red-500' : 'bg-[#C59436]',
-                            )}
-                            style={{ width: `${priorityShare}%` }}
-                          />
-                        )}
-                        <div
-                          className="h-full bg-slate-700 dark:bg-slate-400 flex-1"
-                        />
-                      </div>
+                        className="h-full bg-[#C59436] rounded-full"
+                        style={{ width: `${Math.min(100, (w.openTasks / maxWorkloadTasks) * 100)}%` }}
+                      />
                     </div>
                   </div>
-                );
-              })
+                  <div className="text-right shrink-0">
+                    <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{w.openTasks}</div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">open</div>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </section>
       </div>
 
-      {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Milestones & Due Attention
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Key deliverables and overdue tasks
-              </p>
-            </div>
-            <CalendarClock className="h-4 w-4 text-slate-400" />
+        <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
+          <div className="px-4 sm:px-5 py-4 border-b border-stone-200/80 dark:border-slate-800 flex items-center gap-2">
+            <CalendarClock className="h-4 w-4 text-[#C59436]" />
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Upcoming Milestones</h2>
           </div>
-
-          <div className="mt-4 divide-y divide-stone-100 dark:divide-slate-800">
+          <div className="divide-y divide-stone-100 dark:divide-slate-800">
             {upcomingMilestones.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No pending milestones or overdue deliverables.
-              </p>
+              <p className="p-6 text-xs text-center text-slate-500 dark:text-slate-400">No upcoming milestones.</p>
             ) : (
-              upcomingMilestones.map((item) => {
-                const today = new Date().toISOString().slice(0, 10);
-                const overdue = Boolean(item.dueDate && item.dueDate < today);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onOpenTask(item.projectId, item.id)}
-                    className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-stone-50 dark:hover:bg-slate-800/40 px-2 -mx-2 rounded-lg transition-colors cursor-pointer"
-                  >
+              upcomingMilestones.slice(0, 8).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onOpenTask(m.projectId, m.id)}
+                  className="w-full px-4 sm:px-5 py-3 text-left hover:bg-stone-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {item.title}
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {item.projectTitle}
-                        {item.isMilestone ? ' · Milestone' : ''}
-                        {item.assignee ? ` · ${item.assignee.fullName}` : ''}
-                      </div>
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{m.title}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{m.projectTitle}</div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={cn(
-                          'font-mono text-xs tabular-nums',
-                          overdue
-                            ? 'font-semibold text-red-600 dark:text-red-400'
-                            : 'text-slate-500 dark:text-slate-400',
-                        )}
-                      >
-                        {formatShortDate(item.dueDate)}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                    </div>
-                  </button>
-                );
-              })
+                    <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 shrink-0">{formatShortDate(m.dueDate)}</span>
+                  </div>
+                </button>
+              ))
             )}
           </div>
         </section>
 
-        <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5">
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-            Recent Company Activity
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Live audit stream of updates across projects
-          </p>
-
-          <div className="mt-4 divide-y divide-stone-100 dark:divide-slate-800">
+        <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
+          <div className="px-4 sm:px-5 py-4 border-b border-stone-200/80 dark:border-slate-800 flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-[#C59436]" />
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Recent Activity</h2>
+          </div>
+          <div className="divide-y divide-stone-100 dark:divide-slate-800 max-h-[360px] overflow-y-auto">
             {recentActivity.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                Activity will appear as teammates create and update tasks.
-              </p>
+              <p className="p-6 text-xs text-center text-slate-500 dark:text-slate-400">No recent activity.</p>
             ) : (
-              recentActivity.map((log) => (
-                <div key={log.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
-                  <div className="min-w-0">
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
-                      {log.actor?.fullName ?? 'System'}
-                    </span>{' '}
-                    <span className="text-slate-600 dark:text-slate-400">
-                      {describeActivity(log.action, log.changes)}
-                    </span>
-                    {log.taskTitle && (
-                      <span className="text-slate-900 dark:text-slate-200 font-medium">
-                        {' '}
-                        “{log.taskTitle}”
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-mono text-[11px] text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
-                    {formatDateTime(log.createdAt)}
-                  </span>
+              recentActivity.slice(0, 12).map((a) => (
+                <div key={a.id} className="px-4 sm:px-5 py-3">
+                  <div className="text-sm text-slate-800 dark:text-slate-200">{a.action}</div>
+                  <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">{formatDateTime(a.createdAt)}</div>
                 </div>
               ))
             )}
@@ -675,35 +494,4 @@ export function CompanyDashboard({
       </div>
     </motion.div>
   );
-}
-
-function describeActivity(action: string, changes: Record<string, unknown>): string {
-  switch (action) {
-    case 'project.created':
-      return 'created project';
-    case 'project.archived':
-      return 'archived project';
-    case 'project.restored':
-      return 'restored project';
-    case 'project.status_changed':
-      return 'updated project status';
-    case 'task.created':
-      return 'created task';
-    case 'task.status_changed': {
-      const s = changes.status as { to?: string } | undefined;
-      return s?.to ? `moved task to ${s.to.replace('_', ' ')}` : 'changed task status';
-    }
-    case 'task.reassigned':
-      return 'reassigned task';
-    case 'task.due_date_changed':
-      return 'updated due date on';
-    case 'task.priority_changed':
-      return 'updated priority on';
-    case 'comment.added':
-      return 'commented on';
-    case 'attachment.added':
-      return 'attached a file to';
-    default:
-      return 'updated';
-  }
 }
