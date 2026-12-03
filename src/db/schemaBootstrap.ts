@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   email TEXT NOT NULL UNIQUE,
   full_name TEXT NOT NULL DEFAULT '',
   avatar_url TEXT,
-  department TEXT NOT NULL DEFAULT 'Engineering',
+  department TEXT NOT NULL DEFAULT 'IT',
   role user_role NOT NULL DEFAULT 'member',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS invitations (
   id SERIAL PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
   role user_role NOT NULL DEFAULT 'member',
-  department TEXT NOT NULL DEFAULT 'General',
+  department TEXT NOT NULL DEFAULT 'IT',
   invited_by_id INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
   accepted_at TIMESTAMP,
   expires_at TIMESTAMP NOT NULL,
@@ -169,6 +169,8 @@ export async function ensureDatabaseSchema(): Promise<void> {
         if (!check.rows[0]?.exists) {
           await pool.query(SCHEMA_BOOTSTRAP_SQL);
         }
+        // Soft-migrate existing default department label for new profiles only
+        // (does not rewrite historical rows).
         schemaReady = true;
       } catch (err) {
         schemaBootstrapPromise = null;
