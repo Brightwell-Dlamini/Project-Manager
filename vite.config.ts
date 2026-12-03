@@ -2,23 +2,75 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import type {Plugin} from 'vite';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+/** Serve / copy brand assets from repo root (logo.png, favicon.ico). */
+function brandAssetsPlugin(): Plugin {
+  const rootFiles = ['logo.png', 'favicon.ico'] as const;
+
+  return {
+    name: 'sm3-brand-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url?.split('?')[0] ?? '';
+        for (const file of rootFiles) {
+          if (url === `/${file}`) {
+            const full = path.resolve(__dirname, file);
+            if (fs.existsSync(full)) {
+              res.setHeader(
+                'Content-Type',
+                file.endsWith('.ico') ? 'image/x-icon' : 'image/png',
+              );
+              fs.createReadStream(full).pipe(res);
+              return;
+            }
+          }
+        }
+        next();
+      });
+    },
+    closeBundle(error?: Error) {
+      if (error) return;
+      const distDir = path.resolve(__dirname, 'dist');
+      if (!fs.existsSync(distDir)) return;
+      for (const file of rootFiles) {
+        const src = path.resolve(__dirname, file);
+        if (fs.existsSync(src)) {
+          fs.copyFileSync(src, path.join(distDir, file));
+        }
+      }
+      // PWA / apple icons: reuse logo.png when dedicated icon files are absent
+      const logo = path.resolve(__dirname, 'logo.png');
+      if (fs.existsSync(logo)) {
+        for (const name of [
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ]) {
+          const dest = path.join(distDir, name);
+          if (!fs.existsSync(dest)) {
+            fs.copyFileSync(logo, dest);
+          }
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      brandAssetsPlugin(),
       VitePWA({
         // 'prompt' avoids forced full-page reload when returning to a background tab
         // after a new deployment (autoUpdate was reloading the app on focus).
         registerType: 'prompt',
-        includeAssets: [
-          'favicon.ico',
-          'logo.png',
-          'apple-touch-icon.png',
-        ],
+        includeAssets: ['favicon.ico', 'logo.png'],
         manifest: {
           id: '/',
           name: 'SM3 Flow',
@@ -97,9 +149,6 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -122,11 +171,8 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       ws: process.env.DISABLE_HMR === 'true' ? (false as const) : undefined,
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
