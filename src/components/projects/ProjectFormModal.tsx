@@ -3,7 +3,7 @@ import { apiFetch } from '../../lib/api';
 import type { Profile, Project, ProjectStatus } from '../../types/domain';
 import { Button, Input, Modal, Select, Textarea } from '../ui/Primitives';
 
-const DEPARTMENTS = ['Engineering', 'Product', 'Design', 'Operations', 'Marketing', 'Finance', 'Leadership'];
+const DEPARTMENTS = ['IT', 'Product', 'Design', 'Operations', 'Marketing', 'Finance', 'Leadership'];
 
 export function ProjectFormModal({
   open,
@@ -20,7 +20,7 @@ export function ProjectFormModal({
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [department, setDepartment] = useState('Engineering');
+  const [department, setDepartment] = useState('IT');
   const [status, setStatus] = useState<ProjectStatus>('active');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -42,7 +42,7 @@ export function ProjectFormModal({
     } else {
       setTitle('');
       setDescription('');
-      setDepartment('Engineering');
+      setDepartment('IT');
       setStatus('active');
       setStartDate('');
       setEndDate('');
@@ -146,6 +146,9 @@ export function ProjectFormModal({
               Department
             </label>
             <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
+              {!DEPARTMENTS.includes(department) && department && (
+                <option value={department}>{department}</option>
+              )}
               {DEPARTMENTS.map((dept) => (
                 <option key={dept} value={dept}>
                   {dept}
