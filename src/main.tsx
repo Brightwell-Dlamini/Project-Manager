@@ -8,7 +8,8 @@ async function setupServiceWorker() {
 
   // One-time cleanup: older builds used registerType autoUpdate which reloaded
   // the page when returning to a background tab after a new deploy.
-  const CLEAR_KEY = 'sm3-sw-cleared-v3';
+  // Bump the key whenever users still report a full refresh on tab focus.
+  const CLEAR_KEY = 'sm3-sw-cleared-v4';
   if (!window.localStorage.getItem(CLEAR_KEY)) {
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
