@@ -6,7 +6,7 @@ import { formatShortDate, cn } from '../../lib/utils';
 import type { Invitation, Profile, UserRole, WorkspaceSettings } from '../../types/domain';
 import { Avatar, Button, Input, Select } from '../ui/Primitives';
 
-const DEPARTMENTS = ['Engineering', 'Product', 'Design', 'Operations', 'Marketing', 'Finance', 'Leadership'];
+const DEPARTMENTS = ['IT', 'Product', 'Design', 'Operations', 'Marketing', 'Finance', 'Leadership'];
 
 export function TeamManagementView({
   currentUser,
@@ -22,7 +22,7 @@ export function TeamManagementView({
   const [settings, setSettings] = useState<WorkspaceSettings | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<UserRole>('member');
-  const [inviteDept, setInviteDept] = useState('Engineering');
+  const [inviteDept, setInviteDept] = useState('IT');
   const [domainsInput, setDomainsInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +71,7 @@ export function TeamManagementView({
         }),
       });
       setInviteEmail('');
-      setSuccessMsg(`Invitation prepared for ${inviteEmail}. They can now sign in with Google.`);
+      setSuccessMsg(`Invitation prepared for ${inviteEmail}. They can now sign in with Google or email.`);
       await loadAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to invite teammate');
@@ -151,7 +151,6 @@ export function TeamManagementView({
         </div>
       )}
 
-      {/* Team Directory */}
       <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
         <div className="px-4 sm:px-5 py-4 border-b border-stone-200/80 dark:border-slate-800 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -183,7 +182,6 @@ export function TeamManagementView({
           )}
         </div>
 
-        {/* Mobile Card Stack (< md) */}
         <div className="md:hidden divide-y divide-stone-100 dark:divide-slate-800">
           {team.map((member) => {
             const isSelf = member.id === currentUser.id;
@@ -221,12 +219,15 @@ export function TeamManagementView({
                 {isAdmin ? (
                   <div className="grid grid-cols-2 gap-2">
                     <Select
-                      value={member.department}
+                      value={DEPARTMENTS.includes(member.department) ? member.department : 'IT'}
                       onChange={(e) =>
                         handleUpdateMember(member.id, { department: e.target.value })
                       }
                       className="text-xs"
                     >
+                      {!DEPARTMENTS.includes(member.department) && member.department && (
+                        <option value={member.department}>{member.department}</option>
+                      )}
                       {DEPARTMENTS.map((d) => (
                         <option key={d} value={d}>
                           {d}
@@ -277,7 +278,6 @@ export function TeamManagementView({
           })}
         </div>
 
-        {/* Desktop Table (>= md) */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -319,12 +319,15 @@ export function TeamManagementView({
                     <td className="py-3 px-4">
                       {isAdmin ? (
                         <Select
-                          value={member.department}
+                          value={DEPARTMENTS.includes(member.department) ? member.department : member.department}
                           onChange={(e) =>
                             handleUpdateMember(member.id, { department: e.target.value })
                           }
                           className="w-36 py-1 text-xs"
                         >
+                          {!DEPARTMENTS.includes(member.department) && member.department && (
+                            <option value={member.department}>{member.department}</option>
+                          )}
                           {DEPARTMENTS.map((d) => (
                             <option key={d} value={d}>
                               {d}
@@ -401,7 +404,6 @@ export function TeamManagementView({
         </div>
       </section>
 
-      {/* Admin Controls */}
       {isAdmin && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 space-y-5">
@@ -410,7 +412,7 @@ export function TeamManagementView({
                 Invite Teammate
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pre-assign a role and department before they sign in with Google.
+                Pre-assign a role and department before they sign in.
               </p>
             </div>
 
@@ -477,22 +479,22 @@ export function TeamManagementView({
                         <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
                           {inv.email}
                         </div>
-                        <div className="text-slate-500 dark:text-slate-400">
-                          {inv.role} · {inv.department} ·{' '}
+                        <div className="text-slate-500 dark:text-slate-400 capitalize">
+                          {inv.role} · {inv.department}
                           {inv.acceptedAt
-                            ? `Joined ${formatShortDate(inv.acceptedAt)}`
-                            : `Expires ${formatShortDate(inv.expiresAt)}`}
+                            ? ` · accepted ${formatShortDate(inv.acceptedAt)}`
+                            : ` · expires ${formatShortDate(inv.expiresAt)}`}
                         </div>
                       </div>
                       {!inv.acceptedAt && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevokeInvite(inv.id)}
-                          aria-label={`Revoke invitation for ${inv.email}`}
-                          className="p-2 text-slate-400 hover:text-red-600 cursor-pointer"
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleRevokeInvite(inv.id)}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          Revoke
+                        </Button>
                       )}
                     </div>
                   ))}
@@ -501,51 +503,50 @@ export function TeamManagementView({
             )}
           </section>
 
-          <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 space-y-4">
+          <section className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 space-y-5">
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Internal Access Policy
+                Access Policy
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Control how new employees authenticate into SM3 Flow.
+                Control who can join this workspace.
               </p>
             </div>
 
             {settings && (
               <form onSubmit={handleSaveAccessPolicy} className="space-y-4">
-                <label className="flex items-start gap-3 p-3 rounded-xl border border-stone-200/90 dark:border-slate-800 cursor-pointer">
+                <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settings.requireInvite}
                     onChange={(e) =>
                       setSettings({ ...settings, requireInvite: e.target.checked })
                     }
-                    className="mt-0.5 h-4 w-4 rounded border-stone-300 text-[#C59436] focus:ring-[#C59436]"
+                    className="mt-0.5 h-4 w-4 rounded border-stone-300 accent-[#C59436]"
                   />
-                  <div>
-                    <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      Require administrator invitation
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Block sign-ups unless the email has an active invite or matches an approved
-                      company domain below.
-                    </div>
-                  </div>
+                  <span className="text-xs text-slate-700 dark:text-slate-300">
+                    <span className="font-semibold">Require invitation</span>
+                    <br />
+                    Only invited emails can create an account.
+                  </span>
                 </label>
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Approved Company Domains (comma-separated)
+                    Allowed email domains (optional)
                   </label>
                   <Input
                     value={domainsInput}
                     onChange={(e) => setDomainsInput(e.target.value)}
-                    placeholder="e.g., sm3creative.com"
+                    placeholder="company.com, partner.co.sz"
                   />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    Comma-separated. Leave empty to allow any domain.
+                  </p>
                 </div>
 
-                <Button type="submit" variant="secondary" disabled={busy} className="w-full sm:w-auto">
-                  Save Policy
+                <Button type="submit" disabled={busy}>
+                  Save Access Policy
                 </Button>
               </form>
             )}
