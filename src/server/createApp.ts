@@ -47,6 +47,7 @@ import {
 } from '../middleware/security.ts';
 import { registerExtendedRoutes } from './extendedRoutes.ts';
 import { registerAdminRoutes } from './adminRoutes.ts';
+import { registerNotificationRoutes } from './notificationRoutes.ts';
 
 const BLOCKED_EXTENSIONS = new Set([
   '.exe',
@@ -355,6 +356,9 @@ export function createApiApp(options?: {
     upload: upload.single('file'),
     parseId,
   });
+
+  // In-app notifications (assignment alerts, etc.)
+  registerNotificationRoutes(app);
 
   // Admin polish routes (activity export, etc.)
   registerAdminRoutes(app);
