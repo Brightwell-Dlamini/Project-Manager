@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import { invitations, profiles } from './schema.ts';
 import type { Profile, UserRole } from '../types/domain.ts';
@@ -156,7 +156,7 @@ export async function syncUserProfile(params: {
 
 export async function listAllProfiles(): Promise<Profile[]> {
   try {
-    const rows = await db.select().from(profiles).orderBy(profiles.fullName);
+    const rows = await db.select().from(profiles).orderBy(asc(profiles.fullName));
     return rows.map(serializeProfile);
   } catch (error) {
     throw dbError('Failed to list profiles', error);
