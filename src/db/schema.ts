@@ -28,6 +28,10 @@ export const workspaceSettings = pgTable('workspace_settings', {
   companyName: text('company_name').notNull().default('Meridian Corp'),
   requireInvite: boolean('require_invite').notNull().default(false),
   allowedDomains: jsonb('allowed_domains').$type<string[]>().notNull().default([]),
+  departments: jsonb('departments')
+    .$type<string[]>()
+    .notNull()
+    .default(['IT', 'Product', 'Design', 'Operations', 'Marketing', 'Finance', 'Leadership']),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
@@ -37,7 +41,7 @@ export const profiles = pgTable('profiles', {
   email: text('email').notNull().unique(),
   fullName: text('full_name').notNull().default(''),
   avatarUrl: text('avatar_url'),
-  department: text('department').notNull().default('Engineering'),
+  department: text('department').notNull().default('IT'),
   role: userRoleEnum('role').notNull().default('member'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -48,7 +52,7 @@ export const invitations = pgTable('invitations', {
   id: serial('id').primaryKey(),
   email: text('email').notNull().unique(),
   role: userRoleEnum('role').notNull().default('member'),
-  department: text('department').notNull().default('General'),
+  department: text('department').notNull().default('IT'),
   invitedById: integer('invited_by_id').references(() => profiles.id, { onDelete: 'set null' }),
   acceptedAt: timestamp('accepted_at'),
   expiresAt: timestamp('expires_at').notNull(),
@@ -107,6 +111,7 @@ export const tasks = pgTable('tasks', {
   tags: jsonb('tags').$type<string[]>().notNull().default([]),
   isMilestone: boolean('is_milestone').notNull().default(false),
   completedAt: timestamp('completed_at'),
+  deletedAt: timestamp('deleted_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

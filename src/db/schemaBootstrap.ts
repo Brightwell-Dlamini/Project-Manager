@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS workspace_settings (
   company_name TEXT NOT NULL DEFAULT 'SM3 Flow',
   require_invite BOOLEAN NOT NULL DEFAULT FALSE,
   allowed_domains JSONB NOT NULL DEFAULT '[]'::jsonb,
+  departments JSONB NOT NULL DEFAULT '["IT","Product","Design","Operations","Marketing","Finance","Leadership"]'::jsonb,
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -98,6 +99,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   tags JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_milestone BOOLEAN NOT NULL DEFAULT FALSE,
   completed_at TIMESTAMP,
+  deleted_at TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
@@ -147,11 +149,18 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 
 CREATE INDEX IF NOT EXISTS tasks_project_status_idx ON tasks (project_id, status);
 CREATE INDEX IF NOT EXISTS tasks_assignee_idx ON tasks (assignee_id);
+CREATE INDEX IF NOT EXISTS tasks_deleted_at_idx ON tasks (deleted_at);
 CREATE INDEX IF NOT EXISTS activity_logs_project_created_idx ON activity_logs (project_id, created_at DESC);
 
-INSERT INTO workspace_settings (company_name, require_invite, allowed_domains)
-SELECT 'SM3 Flow', FALSE, '[]'::jsonb
+INSERT INTO workspace_settings (company_name, require_invite, allowed_domains, departments)
+SELECT 'SM3 Flow', FALSE, '[]'::jsonb, '["IT","Product","Design","Operations","Marketing","Finance","Leadership"]'::jsonb
 WHERE NOT EXISTS (SELECT 1 FROM workspace_settings);
+`;
+
+const SOFT_MIGRATE_SQL = `
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
+ALTER TABLE workspace_settings ADD COLUMN IF NOT EXISTS departments JSONB NOT NULL DEFAULT '["IT","Product","Design","Operations","Marketing","Finance","Leadership"]'::jsonb;
+CREATE INDEX IF NOT EXISTS tasks_deleted_at_idx ON tasks (deleted_at);
 `;
 
 let schemaReady = false;
@@ -169,8 +178,8 @@ export async function ensureDatabaseSchema(): Promise<void> {
         if (!check.rows[0]?.exists) {
           await pool.query(SCHEMA_BOOTSTRAP_SQL);
         }
-        // Soft-migrate existing default department label for new profiles only
-        // (does not rewrite historical rows).
+        // Idempotent soft migrations for existing production DBs
+        await pool.query(SOFT_MIGRATE_SQL);
         schemaReady = true;
       } catch (err) {
         schemaBootstrapPromise = null;
