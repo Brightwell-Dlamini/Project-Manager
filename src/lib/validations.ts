@@ -102,7 +102,7 @@ export const updateCommentSchema = z.object({
 export const createInvitationSchema = z.object({
   email: z.string().trim().email('Valid email is required').max(200),
   role: userRoleSchema.default('member'),
-  department: z.string().trim().min(1).max(60).default('General'),
+  department: z.string().trim().min(1).max(60).default('IT'),
 });
 
 export const updateTeamMemberSchema = z.object({
@@ -116,6 +116,7 @@ export const updateWorkspaceSettingsSchema = z.object({
   companyName: z.string().trim().min(1).max(120).optional(),
   requireInvite: z.boolean().optional(),
   allowedDomains: z.array(z.string().trim().min(3).max(100)).max(20).optional(),
+  departments: z.array(z.string().trim().min(1).max(60)).min(1).max(30).optional(),
 });
 
 export const aiProjectPlanRequestSchema = z.object({

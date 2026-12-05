@@ -32,6 +32,7 @@ export interface WorkspaceSettings {
   companyName: string;
   requireInvite: boolean;
   allowedDomains: string[];
+  departments?: string[];
   updatedAt: string;
 }
 
@@ -127,6 +128,7 @@ export interface TaskItem {
   tags: string[];
   isMilestone: boolean;
   completedAt: string | null;
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   assignee?: Profile | null;
