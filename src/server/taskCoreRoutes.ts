@@ -285,6 +285,33 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         });
       }
 
+      // Notify when task is marked done
+      if (
+        parsed.data.status === 'done' &&
+        existing.status !== 'done'
+      ) {
+        const actorName = req.profile!.fullName || req.profile!.email;
+        const recipients = new Set<number>();
+        if (existing.assigneeId && existing.assigneeId !== req.profile!.id) {
+          recipients.add(existing.assigneeId);
+        }
+        if (existing.reporterId && existing.reporterId !== req.profile!.id) {
+          recipients.add(existing.reporterId);
+        }
+        await Promise.all(
+          Array.from(recipients).map((userId) =>
+            createNotification({
+              userId,
+              type: 'task_done',
+              title: `Task completed by ${actorName}`,
+              body: hydrated.title,
+              taskId: hydrated.id,
+              projectId: hydrated.projectId,
+            }),
+          ),
+        );
+      }
+
       broadcast({ type: 'task:updated', projectId: existing.projectId, task: hydrated });
       res.json({ task: hydrated });
     } catch (error: unknown) {
