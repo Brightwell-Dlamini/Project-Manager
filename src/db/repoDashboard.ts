@@ -1,4 +1,4 @@
-import { and, asc, desc, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from './index.ts';
 import { activityLogs, profiles, tasks } from './schema.ts';
 import type { ActivityLog, DashboardSummary, Profile, TaskStatus } from '../types/domain.ts';
@@ -20,9 +20,7 @@ export async function getDashboardSummary(user: Profile): Promise<DashboardSumma
             .from(tasks)
             .where(and(inArray(tasks.projectId, projectIds), isNull(tasks.deletedAt)))
         : Promise.resolve([]),
-      db.select().from(profiles).where().orderBy(asc(profiles.fullName)).catch
-        ? db.select().from(profiles)
-        : db.select().from(profiles),
+      db.select().from(profiles).where(eq(profiles.isActive, true)).orderBy(asc(profiles.fullName)),
       projectIds.length > 0
         ? db
             .select()
@@ -32,10 +30,6 @@ export async function getDashboardSummary(user: Profile): Promise<DashboardSumma
             .limit(15)
         : Promise.resolve([]),
     ]);
-
-    // Fix profiles query (eq isActive)
-    const activeProfiles = await db.select().from(profiles);
-    const profileRows = activeProfiles.filter((p) => p.isActive);
 
     const totalTasks = allTasksRaw.length;
     const completedTasks = allTasksRaw.filter((t) => t.status === 'done').length;
@@ -74,7 +68,7 @@ export async function getDashboardSummary(user: Profile): Promise<DashboardSumma
       };
     });
 
-    const workload = profileRows.map((member) => {
+    const workload = allProfilesRaw.map((member) => {
       const mTasks = allTasksRaw.filter((t) => t.assigneeId === member.id);
       const mOpen = mTasks.filter((t) => t.status !== 'done');
       const mDone = mTasks.filter((t) => t.status === 'done').length;
@@ -96,7 +90,7 @@ export async function getDashboardSummary(user: Profile): Promise<DashboardSumma
       };
     });
 
-    const profileMap = new Map(profileRows.map((p) => [p.id, serializeProfile(p)]));
+    const profileMap = new Map(allProfilesRaw.map((p) => [p.id, serializeProfile(p)]));
     const taskTitleMap = new Map(allTasksRaw.map((t) => [t.id, t.title]));
 
     const recentActivity: ActivityLog[] = recentLogRows.map((l) => ({
