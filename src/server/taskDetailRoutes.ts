@@ -33,6 +33,7 @@ import {
   saveAttachmentBuffer,
 } from '../lib/storage.ts';
 import type { RealtimeEvent } from '../types/domain.ts';
+import { createNotification } from '../db/notifications.ts';
 import crypto from 'node:crypto';
 import path from 'node:path';
 
@@ -203,6 +204,32 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         return;
       }
       const { comment } = await createCommentRecord(taskId, task.projectId, req.profile!.id, parsed.data);
+
+      // Notify mentioned users (skip self)
+      const mentioned = Array.isArray(parsed.data.mentionedUserIds)
+        ? parsed.data.mentionedUserIds
+        : Array.isArray(comment.mentionedUserIds)
+          ? comment.mentionedUserIds
+          : [];
+      const uniqueMentions = Array.from(new Set(mentioned.filter((id) => id && id !== req.profile!.id)));
+      const authorName = req.profile!.fullName || req.profile!.email;
+      const snippet =
+        (parsed.data.body || comment.body || '').trim().slice(0, 120) +
+        ((parsed.data.body || comment.body || '').length > 120 ? '…' : '');
+
+      await Promise.all(
+        uniqueMentions.map((userId) =>
+          createNotification({
+            userId,
+            type: 'mention',
+            title: `${authorName} mentioned you`,
+            body: snippet || task.title,
+            taskId: task.id,
+            projectId: task.projectId,
+          }),
+        ),
+      );
+
       broadcast({
         type: 'comment:created',
         projectId: task.projectId,
