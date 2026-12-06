@@ -53,3 +53,21 @@ export {
   getFinanceSummary,
   updateProjectBudgetRecord,
 } from './repoFinance.ts';
+
+export {
+  listFinanceClients,
+  getFinanceClientById,
+  createFinanceClientRecord,
+  updateFinanceClientRecord,
+  deleteFinanceClientRecord,
+  listFinanceDocuments,
+  getFinanceDocumentById,
+  createFinanceDocumentRecord,
+  updateFinanceDocumentRecord,
+  deleteFinanceDocumentRecord,
+  convertFinanceDocument,
+  listFinancePayments,
+  createFinancePaymentRecord,
+  deleteFinancePaymentRecord,
+  getInvoiceAgingSummary,
+} from './repoInvoices.ts';
