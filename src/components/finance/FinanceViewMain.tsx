@@ -1,2 +1,2 @@
-// Deprecated stub — full UI is in FinanceView.tsx
+// Deprecated stub — removed. Use FinanceView.tsx (restore via scripts/restore-finance-view.sh).
 export {};
