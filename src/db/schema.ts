@@ -22,6 +22,13 @@ export const taskStatusEnum = pgEnum('task_status', [
   'review',
   'done',
 ]);
+export const financeExpenseStatusEnum = pgEnum('finance_expense_status', [
+  'draft',
+  'pending',
+  'approved',
+  'rejected',
+  'paid',
+]);
 
 export const workspaceSettings = pgTable('workspace_settings', {
   id: serial('id').primaryKey(),
@@ -72,6 +79,7 @@ export const projects = pgTable('projects', {
   createdById: integer('created_by_id')
     .references(() => profiles.id, { onDelete: 'restrict' })
     .notNull(),
+  budgetAmountCents: integer('budget_amount_cents'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -171,6 +179,28 @@ export const activityLogs = pgTable('activity_logs', {
   action: text('action').notNull(),
   changes: jsonb('changes').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const financeExpenses = pgTable('finance_expenses', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  amountCents: integer('amount_cents').notNull(),
+  currency: text('currency').notNull().default('SZL'),
+  category: text('category').notNull().default('Other'),
+  status: financeExpenseStatusEnum('status').notNull().default('pending'),
+  incurredOn: text('incurred_on').notNull(),
+  createdById: integer('created_by_id')
+    .references(() => profiles.id, { onDelete: 'restrict' })
+    .notNull(),
+  approvedById: integer('approved_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+  approvedAt: timestamp('approved_at'),
+  deletedAt: timestamp('deleted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
 // Relations
