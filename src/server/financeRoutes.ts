@@ -1,5 +1,5 @@
 /**
- * Finance module routes — expenses/budgets + Express Invoice style (clients, quotes, orders, invoices, payments, aging).
+ * Finance module routes — expenses/budgets + Express Invoice style (clients, quotes, orders, invoices, payments, aging, PDF).
  * Access: admin | manager | department === Finance
  * Approve expenses / convert docs: admin | manager
  */
@@ -29,6 +29,7 @@ import {
   createFinancePaymentRecord,
   deleteFinancePaymentRecord,
   getInvoiceAgingSummary,
+  getOrInitWorkspaceSettings,
 } from '../db/repository.ts';
 import { createNotification } from '../db/notifications.ts';
 import {
@@ -43,6 +44,7 @@ import {
   canApproveFinance,
   canEditBudgets,
 } from '../middleware/auth.ts';
+import { generateDocumentPdf } from './pdfInvoice.ts';
 
 export type FinanceRouteDeps = {
   parseId: (raw: string | undefined) => number | null;
@@ -364,6 +366,41 @@ export function registerFinanceRoutes(app: Express, deps: FinanceRouteDeps): voi
       res.json({ document });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load document';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // PDF download — must be registered before generic :id routes that could conflict
+  app.get('/api/finance/documents/:id/pdf', requireAuth, requireFinanceAccess, async (req: AuthRequest, res) => {
+    const id = parseId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid document ID' });
+      return;
+    }
+    try {
+      const document = await getFinanceDocumentById(id, true);
+      if (!document) {
+        res.status(404).json({ error: 'Document not found' });
+        return;
+      }
+      const client = await getFinanceClientById(document.clientId);
+      if (!client) {
+        res.status(404).json({ error: 'Client not found for this document' });
+        return;
+      }
+      const settings = await getOrInitWorkspaceSettings();
+      const pdfBuffer = await generateDocumentPdf(document, client, {
+        companyName: settings.companyName || 'SM3 Flow',
+      });
+
+      const safeName = document.docNumber.replace(/[^a-zA-Z0-9-_]/g, '_');
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(pdfBuffer);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to generate PDF';
       res.status(500).json({ error: message });
     }
   });
