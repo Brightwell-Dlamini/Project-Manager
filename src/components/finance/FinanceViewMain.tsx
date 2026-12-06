@@ -1,1 +1,2 @@
-export function FinanceViewMain() { return null; }
+// Deprecated stub — full UI is in FinanceView.tsx
+export {};
