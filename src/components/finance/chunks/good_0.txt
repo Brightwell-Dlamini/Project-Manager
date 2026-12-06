@@ -1,0 +1,170 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Banknote,
+  Check,
+  Download,
+  FileText,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { apiDownload, apiFetch } from '../../lib/api';
+import { cn, formatShortDate } from '../../lib/utils';
+import type {
+  FinanceExpense,
+  FinanceSummary,
+  Profile,
+  Project,
+} from '../../types/domain';
+import { Button, Input, Select } from '../ui/Primitives';
+
+const CATEGORIES = [
+  'Travel',
+  'Software',
+  'Hardware',
+  'Contractors',
+  'Marketing',
+  'Office',
+  'Professional services',
+  'Other',
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  paid: 'Paid',
+  sent: 'Sent',
+  accepted: 'Accepted',
+  declined: 'Declined',
+  invoiced: 'Invoiced',
+  partial: 'Partial',
+  void: 'Void',
+  overdue: 'Overdue',
+};
+
+type FinanceTab = 'expenses' | 'clients' | 'documents' | 'payments' | 'aging';
+
+interface FinanceClient {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  billingAddress: string | null;
+  notes: string | null;
+}
+
+interface FinanceLineItem {
+  id?: number;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents?: number;
+}
+
+interface FinanceDocument {
+  id: number;
+  docType: 'quote' | 'order' | 'invoice';
+  docNumber: string;
+  status: string;
+  clientId: number | null;
+  projectId: number | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  currency: string;
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+  amountPaidCents: number;
+  balanceCents: number;
+  notes: string | null;
+  terms: string | null;
+  clientName?: string | null;
+  projectName?: string | null;
+  lineItems?: FinanceLineItem[];
+}
+
+interface FinancePayment {
+  id: number;
+  documentId: number;
+  amountCents: number;
+  paidOn: string;
+  method: string | null;
+  reference: string | null;
+  notes: string | null;
+  docNumber?: string;
+}
+
+function formatMoney(cents: number, currency = 'SZL') {
+  return new Intl.NumberFormat('en-SZ', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+  }).format(cents / 100);
+}
+
+export function FinanceView({
+  currentUser,
+  projects,
+}: {
+  currentUser: Profile;
+  projects: Project[];
+}) {
+  const [tab, setTab] = useState<FinanceTab>('expenses');
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
+  const [clients, setClients] = useState<FinanceClient[]>([]);
+  const [documents, setDocuments] = useState<FinanceDocument[]>([]);
+  const [payments, setPayments] = useState<FinancePayment[]>([]);
+  const [aging, setAging] = useState<{ bucket: string; totalCents: number; count: number }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Expense form
+  const [expCategory, setExpCategory] = useState(CATEGORIES[0]);
+  const [expAmount, setExpAmount] = useState('');
+  const [expDesc, setExpDesc] = useState('');
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expProjectId, setExpProjectId] = useState<string>('');
+
+  // Client form
+  const [clientName, setClientName] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [clientCompany, setClientCompany] = useState('');
+
+  // Document form
+  const [docType, setDocType] = useState<'quote' | 'order' | 'invoice'>('quote');
+  const [docClientId, setDocClientId] = useState('');
+  const [docProjectId, setDocProjectId] = useState('');
+  const [docIssueDate, setDocIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [docDueDate, setDocDueDate] = useState('');
+  const [docNotes, setDocNotes] = useState('');
+  const [docTerms, setDocTerms] = useState('');
+  const [lineItems, setLineItems] = useState<FinanceLineItem[]>([
+    { description: '', quantity: 1, unitPriceCents: 0 },
+  ]);
+
+  // Payment form
+  const [payDocId, setPayDocId] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payMethod, setPayMethod] = useState('bank');
+  const [payRef, setPayRef] = useState('');
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (statusFilter !== 'all') qs.set('status', statusFilter);
+      if (projectFilter !== 'all') qs.set('projectId', projectFilter);
