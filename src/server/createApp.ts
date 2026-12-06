@@ -48,6 +48,7 @@ import {
 import { registerExtendedRoutes } from './extendedRoutes.ts';
 import { registerAdminRoutes } from './adminRoutes.ts';
 import { registerNotificationRoutes } from './notificationRoutes.ts';
+import { registerFinanceRoutes } from './financeRoutes.ts';
 
 const BLOCKED_EXTENSIONS = new Set([
   '.exe',
@@ -77,7 +78,6 @@ export function createApiApp(options?: {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  // Security & observability baseline
   app.use(securityHeaders);
   app.use(requestId);
   app.use(requestLogger);
@@ -89,7 +89,6 @@ export function createApiApp(options?: {
     }
   };
 
-  // Vercel Serverless Functions enforce a ~4.5 MB request body limit
   const maxFileBytes = process.env.VERCEL ? 4 * 1024 * 1024 : 10 * 1024 * 1024;
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -104,7 +103,6 @@ export function createApiApp(options?: {
     },
   });
 
-  // Public Supabase client config (anon key is safe for browser exposure)
   app.get('/api/auth/config', (_req, res) => {
     const { url, anonKey } = getPublicSupabaseAuthConfig();
     res.setHeader('Cache-Control', 'no-store');
@@ -115,7 +113,6 @@ export function createApiApp(options?: {
     });
   });
 
-  // Health check for Vercel / Supabase uptime probes
   app.get('/api/health', async (_req, res) => {
     try {
       await ensureDatabaseSchema();
@@ -135,7 +132,6 @@ export function createApiApp(options?: {
     }
   });
 
-  // Current user & workspace bootstrap
   app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
     try {
       const settings = await getOrInitWorkspaceSettings();
@@ -350,20 +346,16 @@ export function createApiApp(options?: {
     }
   });
 
-  // Extended routes: project mutations, tasks, AI plan, subtasks, comments, attachments
   registerExtendedRoutes(app, {
     broadcast,
     upload: upload.single('file'),
     parseId,
   });
 
-  // In-app notifications (assignment alerts, etc.)
   registerNotificationRoutes(app);
-
-  // Admin polish routes (activity export, etc.)
   registerAdminRoutes(app);
+  registerFinanceRoutes(app, { parseId });
 
-  // Multer error handler
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
       if (err instanceof multer.MulterError) {
@@ -382,7 +374,6 @@ export function createApiApp(options?: {
     },
   );
 
-  // Global error handler — never leak stack traces in production
   app.use(
     (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
       const requestIdHeader = (req as RequestWithId).requestId;
