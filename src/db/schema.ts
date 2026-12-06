@@ -4,6 +4,7 @@ import {
   doublePrecision,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   serial,
@@ -28,6 +29,18 @@ export const financeExpenseStatusEnum = pgEnum('finance_expense_status', [
   'approved',
   'rejected',
   'paid',
+]);
+export const financeDocTypeEnum = pgEnum('finance_doc_type', ['quote', 'order', 'invoice']);
+export const financeDocStatusEnum = pgEnum('finance_doc_status', [
+  'draft',
+  'sent',
+  'accepted',
+  'declined',
+  'invoiced',
+  'partial',
+  'paid',
+  'void',
+  'overdue',
 ]);
 
 export const workspaceSettings = pgTable('workspace_settings', {
@@ -203,6 +216,80 @@ export const financeExpenses = pgTable('finance_expenses', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// ---- Express Invoice style ----
+export const financeClients = pgTable('finance_clients', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email'),
+  phone: text('phone'),
+  company: text('company'),
+  billingAddress: text('billing_address'),
+  notes: text('notes'),
+  createdById: integer('created_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+  deletedAt: timestamp('deleted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const financeDocuments = pgTable(
+  'finance_documents',
+  {
+    id: serial('id').primaryKey(),
+    docType: financeDocTypeEnum('doc_type').notNull().default('invoice'),
+    docNumber: text('doc_number').notNull(),
+    clientId: integer('client_id')
+      .references(() => financeClients.id, { onDelete: 'restrict' })
+      .notNull(),
+    projectId: integer('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    status: financeDocStatusEnum('status').notNull().default('draft'),
+    issueDate: text('issue_date').notNull(),
+    dueDate: text('due_date'),
+    currency: text('currency').notNull().default('SZL'),
+    taxRateBps: integer('tax_rate_bps').notNull().default(0),
+    notes: text('notes'),
+    terms: text('terms'),
+    subtotalCents: integer('subtotal_cents').notNull().default(0),
+    taxCents: integer('tax_cents').notNull().default(0),
+    totalCents: integer('total_cents').notNull().default(0),
+    amountPaidCents: integer('amount_paid_cents').notNull().default(0),
+    sourceDocumentId: integer('source_document_id'),
+    createdById: integer('created_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+    deletedAt: timestamp('deleted_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('finance_documents_type_number_idx').on(table.docType, table.docNumber)],
+);
+
+export const financeLineItems = pgTable('finance_line_items', {
+  id: serial('id').primaryKey(),
+  documentId: integer('document_id')
+    .references(() => financeDocuments.id, { onDelete: 'cascade' })
+    .notNull(),
+  position: integer('position').notNull().default(0),
+  description: text('description').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 4 }).notNull().default('1'),
+  unitPriceCents: integer('unit_price_cents').notNull().default(0),
+  amountCents: integer('amount_cents').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const financePayments = pgTable('finance_payments', {
+  id: serial('id').primaryKey(),
+  documentId: integer('document_id')
+    .references(() => financeDocuments.id, { onDelete: 'cascade' })
+    .notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  currency: text('currency').notNull().default('SZL'),
+  paidOn: text('paid_on').notNull(),
+  method: text('method').notNull().default('bank'),
+  reference: text('reference'),
+  notes: text('notes'),
+  recordedById: integer('recorded_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+  deletedAt: timestamp('deleted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 // Relations
 export const profilesRelations = relations(profiles, ({ many }) => ({
   createdProjects: many(projects),
@@ -299,5 +386,36 @@ export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
   actor: one(profiles, {
     fields: [activityLogs.actorId],
     references: [profiles.id],
+  }),
+}));
+
+export const financeClientsRelations = relations(financeClients, ({ many }) => ({
+  documents: many(financeDocuments),
+}));
+
+export const financeDocumentsRelations = relations(financeDocuments, ({ one, many }) => ({
+  client: one(financeClients, {
+    fields: [financeDocuments.clientId],
+    references: [financeClients.id],
+  }),
+  project: one(projects, {
+    fields: [financeDocuments.projectId],
+    references: [projects.id],
+  }),
+  lineItems: many(financeLineItems),
+  payments: many(financePayments),
+}));
+
+export const financeLineItemsRelations = relations(financeLineItems, ({ one }) => ({
+  document: one(financeDocuments, {
+    fields: [financeLineItems.documentId],
+    references: [financeDocuments.id],
+  }),
+}));
+
+export const financePaymentsRelations = relations(financePayments, ({ one }) => ({
+  document: one(financeDocuments, {
+    fields: [financePayments.documentId],
+    references: [financeDocuments.id],
   }),
 }));
