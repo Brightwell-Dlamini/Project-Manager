@@ -13,6 +13,7 @@ import {
   updateProjectBudgetRecord,
   getProjectById,
 } from '../db/repository.ts';
+import { createNotification } from '../db/notifications.ts';
 import {
   createFinanceExpenseSchema,
   updateFinanceExpenseSchema,
@@ -121,6 +122,30 @@ export function registerFinanceRoutes(app: Express, deps: FinanceRouteDeps): voi
         res.status(404).json({ error: 'Expense not found' });
         return;
       }
+
+      // Notify the expense creator when a manager changes status (approve / reject / paid)
+      if (
+        statusChange &&
+        expense.createdById &&
+        expense.createdById !== req.profile!.id &&
+        ['approved', 'rejected', 'paid'].includes(expense.status)
+      ) {
+        const label =
+          expense.status === 'approved'
+            ? 'approved'
+            : expense.status === 'rejected'
+              ? 'rejected'
+              : 'marked as paid';
+        const amount = (expense.amountCents / 100).toFixed(2);
+        void createNotification({
+          userId: expense.createdById,
+          type: 'finance_status',
+          title: `Expense ${label}`,
+          body: `"${expense.title}" (${expense.currency} ${amount}) was ${label} by ${req.profile!.fullName || req.profile!.email}.`,
+          projectId: expense.projectId,
+        });
+      }
+
       res.json({ expense });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update expense';
