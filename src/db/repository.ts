@@ -43,3 +43,13 @@ export {
   listActivityLogsForTask,
 } from './repoDetails.ts';
 export { getDashboardSummary } from './repoDashboard.ts';
+
+export {
+  listFinanceExpenses,
+  getFinanceExpenseById,
+  createFinanceExpenseRecord,
+  updateFinanceExpenseRecord,
+  deleteFinanceExpenseRecord,
+  getFinanceSummary,
+  updateProjectBudgetRecord,
+} from './repoFinance.ts';
