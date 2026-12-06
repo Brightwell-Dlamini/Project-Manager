@@ -13,6 +13,24 @@ export interface AuthRequest extends Request {
   profile?: Profile;
 }
 
+/** Admins, managers, or anyone in the Finance department. */
+export function canAccessFinance(profile: Profile | null | undefined): boolean {
+  if (!profile) return false;
+  if (profile.role === 'admin' || profile.role === 'manager') return true;
+  return (profile.department || '').trim().toLowerCase() === 'finance';
+}
+
+/** Managers/admins only — expense approve / reject / mark paid. */
+export function canApproveFinance(profile: Profile | null | undefined): boolean {
+  if (!profile) return false;
+  return profile.role === 'admin' || profile.role === 'manager';
+}
+
+/** Admins, managers, or Finance dept — set project budgets. */
+export function canEditBudgets(profile: Profile | null | undefined): boolean {
+  return canAccessFinance(profile);
+}
+
 export const requireAuth = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -86,6 +104,20 @@ export const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction
   }
   if (req.profile.role !== 'admin') {
     res.status(403).json({ error: 'Forbidden: Administrator access required' });
+    return;
+  }
+  next();
+};
+
+export const requireFinanceAccess = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.profile) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  if (!canAccessFinance(req.profile)) {
+    res.status(403).json({
+      error: 'Forbidden: Finance module is limited to administrators, managers, and Finance department members.',
+    });
     return;
   }
   next();
