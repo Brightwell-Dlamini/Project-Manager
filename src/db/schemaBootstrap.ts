@@ -158,6 +158,35 @@ WHERE NOT EXISTS (SELECT 1 FROM workspace_settings);
 `;
 
 const SOFT_MIGRATE_SQL = `
+DO $$ BEGIN
+  CREATE TYPE finance_expense_status AS ENUM ('draft', 'pending', 'approved', 'rejected', 'paid');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS budget_amount_cents INTEGER;
+
+CREATE TABLE IF NOT EXISTS finance_expenses (
+  id SERIAL PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  amount_cents INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'SZL',
+  category TEXT NOT NULL DEFAULT 'Other',
+  status finance_expense_status NOT NULL DEFAULT 'pending',
+  incurred_on TEXT NOT NULL,
+  created_by_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT,
+  approved_by_id INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+  approved_at TIMESTAMP,
+  deleted_at TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS finance_expenses_project_idx ON finance_expenses (project_id, deleted_at);
+CREATE INDEX IF NOT EXISTS finance_expenses_status_idx ON finance_expenses (status);
+
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 ALTER TABLE workspace_settings ADD COLUMN IF NOT EXISTS departments JSONB NOT NULL DEFAULT '["IT","Product","Design","Operations","Marketing","Finance","Leadership"]'::jsonb;
 CREATE INDEX IF NOT EXISTS tasks_deleted_at_idx ON tasks (deleted_at);
