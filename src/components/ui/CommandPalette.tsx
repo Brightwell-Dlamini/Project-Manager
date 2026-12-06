@@ -10,6 +10,7 @@ import {
   Search,
   Sun,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { cn, PRIORITY_META } from '../../lib/utils';
 import type { Profile, Project, TaskItem } from '../../types/domain';
@@ -47,7 +48,7 @@ export function CommandPalette({
   canManageProjects: boolean;
   darkMode: boolean;
   onToggleTheme: () => void;
-  onNavigate: (section: 'overview' | 'projects' | 'my_tasks' | 'team') => void;
+  onNavigate: (section: 'overview' | 'projects' | 'my_tasks' | 'team' | 'finance') => void;
   onOpenProject: (projectId: number) => void;
   onOpenTask: (projectId: number, taskId: number) => void;
   onCreateProject: () => void;
@@ -97,6 +98,14 @@ export function CommandPalette({
         subtitle: 'Directory, roles & invitations',
         icon: Users,
         onSelect: () => onNavigate('team'),
+      },
+      {
+        id: 'nav-finance',
+        group: 'Actions',
+        title: 'Finance',
+        subtitle: 'Budgets, expenses & approvals',
+        icon: Wallet,
+        onSelect: () => onNavigate('finance'),
       },
       {
         id: 'toggle-theme',
