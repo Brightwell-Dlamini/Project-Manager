@@ -1,0 +1,488 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Banknote,
+  Check,
+  Download,
+  FileText,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { apiDownload, apiFetch } from '../../lib/api';
+import { cn, formatShortDate } from '../../lib/utils';
+import type {
+  FinanceExpense,
+  FinanceSummary,
+  Profile,
+  Project,
+} from '../../types/domain';
+import { Button, Input, Select } from '../ui/Primitives';
+
+const CATEGORIES = [
+  'Travel',
+  'Software',
+  'Hardware',
+  'Contractors',
+  'Marketing',
+  'Office',
+  'Professional services',
+  'Other',
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  paid: 'Paid',
+  sent: 'Sent',
+  accepted: 'Accepted',
+  declined: 'Declined',
+  invoiced: 'Invoiced',
+  partial: 'Partial',
+  void: 'Void',
+  overdue: 'Overdue',
+};
+
+type FinanceTab = 'expenses' | 'clients' | 'documents' | 'payments' | 'aging';
+
+interface FinanceClient {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  billingAddress: string | null;
+  notes: string | null;
+}
+
+interface FinanceLineItem {
+  id?: number;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents?: number;
+}
+
+interface FinanceDocument {
+  id: number;
+  docType: 'quote' | 'order' | 'invoice';
+  docNumber: string;
+  status: string;
+  clientId: number | null;
+  projectId: number | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  currency: string;
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+  amountPaidCents: number;
+  balanceCents: number;
+  notes: string | null;
+  terms: string | null;
+  clientName?: string | null;
+  projectName?: string | null;
+  lineItems?: FinanceLineItem[];
+}
+
+interface FinancePayment {
+  id: number;
+  documentId: number;
+  amountCents: number;
+  paidOn: string;
+  method: string | null;
+  reference: string | null;
+  notes: string | null;
+  docNumber?: string;
+}
+
+function formatMoney(cents: number, currency = 'SZL') {
+  return new Intl.NumberFormat('en-SZ', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+  }).format(cents / 100);
+}
+
+export function FinanceView({
+  currentUser,
+  projects,
+}: {
+  currentUser: Profile;
+  projects: Project[];
+}) {
+  const [tab, setTab] = useState<FinanceTab>('expenses');
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
+  const [clients, setClients] = useState<FinanceClient[]>([]);
+  const [documents, setDocuments] = useState<FinanceDocument[]>([]);
+  const [payments, setPayments] = useState<FinancePayment[]>([]);
+  const [aging, setAging] = useState<{ bucket: string; totalCents: number; count: number }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Expense form
+  const [expCategory, setExpCategory] = useState(CATEGORIES[0]);
+  const [expAmount, setExpAmount] = useState('');
+  const [expDesc, setExpDesc] = useState('');
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expProjectId, setExpProjectId] = useState<string>('');
+
+  // Client form
+  const [clientName, setClientName] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [clientCompany, setClientCompany] = useState('');
+
+  // Document form
+  const [docType, setDocType] = useState<'quote' | 'order' | 'invoice'>('quote');
+  const [docClientId, setDocClientId] = useState('');
+  const [docProjectId, setDocProjectId] = useState('');
+  const [docIssueDate, setDocIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [docDueDate, setDocDueDate] = useState('');
+  const [docNotes, setDocNotes] = useState('');
+  const [docTerms, setDocTerms] = useState('');
+  const [lineItems, setLineItems] = useState<FinanceLineItem[]>([
+    { description: '', quantity: 1, unitPriceCents: 0 },
+  ]);
+
+  // Payment form
+  const [payDocId, setPayDocId] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payMethod, setPayMethod] = useState('bank');
+  const [payRef, setPayRef] = useState('');
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (statusFilter !== 'all') qs.set('status', statusFilter);
+      if (projectFilter !== 'all') qs.set('projectId', projectFilter);
+      const [s, e, c, d, p, a] = await Promise.all([
+        apiFetch<FinanceSummary>(`/api/finance/summary?${qs}`),
+        apiFetch<FinanceExpense[]>(`/api/finance/expenses?${qs}`),
+        apiFetch<FinanceClient[]>('/api/finance/clients'),
+        apiFetch<FinanceDocument[]>(`/api/finance/documents?${qs}`),
+        apiFetch<FinancePayment[]>('/api/finance/payments'),
+        apiFetch<{ bucket: string; totalCents: number; count: number }[]>('/api/finance/aging'),
+      ]);
+      setSummary(s);
+      setExpenses(e);
+      setClients(c);
+      setDocuments(d);
+      setPayments(p);
+      setAging(a);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load finance data');
+    } finally {
+      setBusy(false);
+    }
+  }, [projectFilter, statusFilter]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleCreateExpense = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const amountCents = Math.round(parseFloat(expAmount || '0') * 100);
+      if (!expDesc.trim() || amountCents <= 0) {
+        setError('Description and amount are required');
+        return;
+      }
+      await apiFetch('/api/finance/expenses', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: expCategory,
+          description: expDesc.trim(),
+          amountCents,
+          incurredOn: expDate,
+          projectId: expProjectId ? Number(expProjectId) : null,
+        }),
+      });
+      setSuccess('Expense submitted.');
+      setExpDesc('');
+      setExpAmount('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create expense');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApproveExpense = async (id: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/expenses/${id}/approve`, { method: 'POST' });
+      setSuccess('Expense approved.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to approve');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectExpense = async (id: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/expenses/${id}/reject`, { method: 'POST' });
+      setSuccess('Expense rejected.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reject');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/expenses/${id}`, { method: 'DELETE' });
+      setSuccess('Expense deleted.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateClient = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (!clientName.trim()) {
+        setError('Client name is required');
+        return;
+      }
+      await apiFetch('/api/finance/clients', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: clientName.trim(),
+          email: clientEmail.trim() || null,
+          phone: clientPhone.trim() || null,
+          company: clientCompany.trim() || null,
+        }),
+      });
+      setSuccess('Client created.');
+      setClientName('');
+      setClientEmail('');
+      setClientPhone('');
+      setClientCompany('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create client');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateDocument = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const items = lineItems.filter((li) => li.description.trim());
+      if (items.length === 0) {
+        setError('At least one line item is required');
+        return;
+      }
+      await apiFetch('/api/finance/documents', {
+        method: 'POST',
+        body: JSON.stringify({
+          docType,
+          clientId: docClientId ? Number(docClientId) : null,
+          projectId: docProjectId ? Number(docProjectId) : null,
+          issueDate: docIssueDate || null,
+          dueDate: docDueDate || null,
+          notes: docNotes.trim() || null,
+          terms: docTerms.trim() || null,
+          lineItems: items.map((li) => ({
+            description: li.description.trim(),
+            quantity: li.quantity,
+            unitPriceCents: li.unitPriceCents,
+          })),
+        }),
+      });
+      setSuccess(`${docType} created.`);
+      setLineItems([{ description: '', quantity: 1, unitPriceCents: 0 }]);
+      setDocNotes('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create document');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConvert = async (id: number, targetType: 'order' | 'invoice') => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/documents/${id}/convert`, {
+        method: 'POST',
+        body: JSON.stringify({ targetType }),
+      });
+      setSuccess(`Converted to ${targetType}.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to convert');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadPdf = async (id: number, docNumber: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiDownload(`/api/finance/documents/${id}/pdf`, `${docNumber}.pdf`);
+      setSuccess('PDF downloaded.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to download PDF');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteDocument = async (id: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/finance/documents/${id}`, { method: 'DELETE' });
+      setSuccess('Document deleted.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecordPayment = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const amountCents = Math.round(parseFloat(payAmount || '0') * 100);
+      if (!payDocId || amountCents <= 0) {
+        setError('Document and amount are required');
+        return;
+      }
+      await apiFetch('/api/finance/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          documentId: Number(payDocId),
+          amountCents,
+          paidOn: payDate,
+          method: payMethod,
+          reference: payRef.trim() || null,
+        }),
+      });
+      setSuccess('Payment recorded.');
+      setPayAmount('');
+      setPayRef('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to record payment');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const tabs: { id: FinanceTab; label: string }[] = [
+    { id: 'expenses', label: 'Expenses' },
+    { id: 'clients', label: 'Clients' },
+    { id: 'documents', label: 'Quotes & Invoices' },
+    { id: 'payments', label: 'Payments' },
+    { id: 'aging', label: 'Aging' },
+  ];
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-100">
+            Finance
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Expenses, clients, quotes, orders, invoices & payments
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            className="w-40"
+          >
+            <option value="all">All projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void load()}>
+            <RefreshCw className={cn('h-3.5 w-3.5', busy && 'animate-spin')} />
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/30 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
+          {success}
+        </div>
+      )}
+
+      {summary && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <div className="text-xs text-slate-500">Open invoices</div>
+            <div className="text-lg font-semibold tabular-nums">{formatMoney(summary.openInvoicesCents ?? 0)}</div>
+          </div>
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <div className="text-xs text-slate-500">Overdue</div>
+            <div className="text-lg font-semibold tabular-nums text-red-600">{formatMoney(summary.overdueCents ?? 0)}</div>
+          </div>
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <div className="text-xs text-slate-500">Pending expenses</div>
+            <div className="text-lg font-semibold tabular-nums">{formatMoney(summary.pendingExpensesCents ?? 0)}</div>
+          </div>
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <div className="text-xs text-slate-500">Paid this month</div>
+            <div className="text-lg font-semibold tabular-nums">{formatMoney(summary.paidThisMonthCents ?? 0)}</div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-1 border-b border-stone-200 dark:border-slate-800 pb-2">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
