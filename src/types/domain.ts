@@ -57,6 +57,7 @@ export interface Project {
   startDate: string | null;
   endDate: string | null;
   createdById: number;
+  budgetAmountCents?: number | null;
   createdAt: string;
   updatedAt: string;
   members?: ProjectMember[];
@@ -227,3 +228,44 @@ export type RealtimeEvent =
   | { type: 'attachment:changed'; projectId: number; taskId: number }
   | { type: 'activity:created'; projectId: number; activity: ActivityLog }
   | { type: 'project:updated'; projectId: number };
+
+export type FinanceExpenseStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'paid';
+
+export interface FinanceExpense {
+  id: number;
+  projectId: number | null;
+  title: string;
+  description: string | null;
+  amountCents: number;
+  currency: string;
+  category: string;
+  status: FinanceExpenseStatus;
+  incurredOn: string;
+  createdById: number;
+  approvedById: number | null;
+  approvedAt: string | null;
+  deletedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  projectTitle?: string | null;
+  creatorName?: string | null;
+  creatorEmail?: string | null;
+}
+
+export interface FinanceSummary {
+  currency: string;
+  totalBudgetCents: number;
+  totalPendingCents: number;
+  totalApprovedCents: number;
+  totalPaidCents: number;
+  totalCommittedCents: number;
+  remainingBudgetCents: number;
+  byProject: Array<{
+    projectId: number;
+    title: string;
+    budgetCents: number;
+    spentCents: number;
+    pendingCents: number;
+  }>;
+  recentExpenses: FinanceExpense[];
+}
