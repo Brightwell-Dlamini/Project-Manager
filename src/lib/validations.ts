@@ -140,3 +140,31 @@ export const aiCommitPlanSchema = z.object({
     .min(1, 'Select at least one task to add')
     .max(20),
 });
+
+export const financeExpenseStatusSchema = z.enum(['draft', 'pending', 'approved', 'rejected', 'paid']);
+
+export const createFinanceExpenseSchema = z.object({
+  projectId: z.number().int().positive(),
+  title: z.string().trim().min(1, 'Title is required').max(200),
+  description: z.string().trim().max(4000).optional().nullable(),
+  amountCents: z.number().int().nonnegative('Amount must be zero or positive'),
+  currency: z.string().trim().min(3).max(8).default('SZL'),
+  category: z.string().trim().min(1).max(60).default('Other'),
+  status: financeExpenseStatusSchema.default('pending'),
+  incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Incurred date must be YYYY-MM-DD'),
+});
+
+export const updateFinanceExpenseSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(4000).optional().nullable(),
+  amountCents: z.number().int().nonnegative().optional(),
+  currency: z.string().trim().min(3).max(8).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  status: financeExpenseStatusSchema.optional(),
+  incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  approvedById: z.number().int().positive().optional().nullable(),
+});
+
+export const updateProjectBudgetSchema = z.object({
+  budgetAmountCents: z.number().int().nonnegative().nullable(),
+});
