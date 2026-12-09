@@ -5,7 +5,7 @@
   "description": "SM3 Flow — Internal project management system with Kanban, list/calendar views, RBAC, real-time collaboration, and Gemini-powered intelligence.",
   "type": "module",
   "scripts": {
-    "prebuild": "bash scripts/restore-finance-view.sh",
+    "prebuild": "bash scripts/restore-app.sh && bash scripts/restore-finance-view.sh",
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
     "build": "vite build",
@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts",
     "db:studio": "drizzle-kit studio --config=src/db/drizzle.config.ts",
+    "restore:app": "bash scripts/restore-app.sh",
     "restore:finance": "bash scripts/restore-finance-view.sh"
   },
   "dependencies": {
