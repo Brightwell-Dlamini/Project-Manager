@@ -1,0 +1,186 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Banknote,
+  Check,
+  Download,
+  FileText,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { apiDownload, apiFetch } from '../../lib/api';
+import { cn, formatShortDate } from '../../lib/utils';
+import type {
+  FinanceExpense,
+  FinanceSummary,
+  Profile,
+  Project,
+} from '../../types/domain';
+import { Button, Input, Select } from '../ui/Primitives';
+
+const CATEGORIES = [
+  'Travel',
+  'Software',
+  'Hardware',
+  'Contractors',
+  'Marketing',
+  'Office',
+  'Professional services',
+  'Other',
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  paid: 'Paid',
+  sent: 'Sent',
+  accepted: 'Accepted',
+  declined: 'Declined',
+  invoiced: 'Invoiced',
+  partial: 'Partial',
+  void: 'Void',
+  overdue: 'Overdue',
+};
+
+type FinanceTab = 'expenses' | 'clients' | 'documents' | 'payments' | 'aging';
+
+interface FinanceClient {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  billingAddress: string | null;
+  notes: string | null;
+}
+
+interface FinanceLineItem {
+  id?: number;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents?: number;
+}
+
+interface FinanceDocument {
+  id: number;
+  docType: 'quote' | 'order' | 'invoice';
+  docNumber: string;
+  clientId: number;
+  projectId: number | null;
+  status: string;
+  issueDate: string;
+  dueDate: string | null;
+  currency: string;
+  taxRateBps: number;
+  notes: string | null;
+  terms: string | null;
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+  amountPaidCents: number;
+  clientName?: string | null;
+  projectTitle?: string | null;
+  balanceCents?: number;
+  lineItems?: FinanceLineItem[];
+}
+
+interface FinancePayment {
+  id: number;
+  documentId: number;
+  amountCents: number;
+  currency: string;
+  paidOn: string;
+  method: string;
+  reference: string | null;
+  docNumber?: string | null;
+  clientName?: string | null;
+}
+
+interface AgingSummary {
+  currency: string;
+  buckets: {
+    current: number;
+    days1to30: number;
+    days31to60: number;
+    days61to90: number;
+    over90: number;
+    totalOutstanding: number;
+  };
+  invoices: FinanceDocument[];
+}
+
+function formatMoney(cents: number, currency = 'SZL'): string {
+  const value = (cents / 100).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${currency} ${value}`;
+}
+
+function parseAmountToCents(raw: string): number | null {
+  const cleaned = raw.replace(/,/g, '').trim();
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100);
+}
+
+export function FinanceView({
+  currentUser,
+  projects,
+}: {
+  currentUser: Profile;
+  projects: Project[];
+}) {
+  const canManage = currentUser.role === 'admin' || currentUser.role === 'manager';
+  const activeProjects = useMemo(
+    () => projects.filter((p) => !p.isArchived),
+    [projects],
+  );
+
+  const [tab, setTab] = useState<FinanceTab>('expenses');
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
+  const [clients, setClients] = useState<FinanceClient[]>([]);
+  const [documents, setDocuments] = useState<FinanceDocument[]>([]);
+  const [payments, setPayments] = useState<FinancePayment[]>([]);
+  const [aging, setAging] = useState<AgingSummary | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [docTypeFilter, setDocTypeFilter] = useState<string>('all');
+
+  // Expense form
+  const [formOpen, setFormOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [projectId, setProjectId] = useState<string>('');
+  const [incurredOn, setIncurredOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [budgetEdits, setBudgetEdits] = useState<Record<number, string>>({});
+
+  // Client form
+  const [clientFormOpen, setClientFormOpen] = useState(false);
+  const [clientName, setClientName] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [clientCompany, setClientCompany] = useState('');
+
+  // Document form
+  const [docFormOpen, setDocFormOpen] = useState(false);
+  const [docType, setDocType] = useState<'quote' | 'order' | 'invoice'>('invoice');
+  const [docClientId, setDocClientId] = useState('');
+  const [docProjectId, setDocProjectId] = useState('');
+  const [docIssueDate, setDocIssueDate] = use
