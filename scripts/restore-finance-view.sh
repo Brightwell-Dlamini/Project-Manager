@@ -86,22 +86,18 @@ text = text.replace(needle, fn)
 old_btn = """                      <Button size=\"sm\" variant=\"ghost\" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
                         <Trash2 className=\"h-3.5 w-3.5\" />
                       </Button>"""
-# Fix: the above still has escaped quotes from previous. Rewrite correctly:
-old_btn = '''                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>'''
-new_btn = '''                      <Button
-                        size="sm"
-                        variant="secondary"
+new_btn = """                      <Button
+                        size=\"sm\"
+                        variant=\"secondary\"
                         disabled={busy}
                         onClick={() => void handleDownloadPdf(doc.id, doc.docNumber)}
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        <Download className=\"h-3.5 w-3.5\" />
                         PDF
                       </Button>
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>'''
+                      <Button size=\"sm\" variant=\"ghost\" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
+                        <Trash2 className=\"h-3.5 w-3.5\" />
+                      </Button>"""
 if old_btn not in text:
     raise SystemExit('Delete button block not found')
 text = text.replace(old_btn, new_btn)
