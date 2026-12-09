@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { User } from '@supabase/supabase-js';
 import { getSupabaseClient, isGoogleProviderEnabled } from '../lib/supabase';
 import { apiFetch, ApiError } from '../lib/api';
@@ -37,6 +45,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const loadedUserIdRef = useRef<string | null>(null);
+
   const loadWorkspaceProfile = useCallback(async () => {
     try {
       const data = await apiFetch<{
@@ -49,14 +59,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setRealtimeMode(data.realtimeMode === 'polling' ? 'polling' : 'websocket');
       setAuthError(null);
     } catch (err) {
+      loadedUserIdRef.current = null;
+      setProfile(null);
+      setWorkspace(null);
+
       if (err instanceof ApiError && err.status === 403) {
         setAuthError(err.message);
-        setProfile(null);
         const client = await getSupabaseClient();
-        await client?.auth.signOut();
+        setTimeout(() => {
+          void client?.auth.signOut();
+        }, 0);
       } else {
         setAuthError(err instanceof Error ? err.message : 'Unable to verify session');
-        setProfile(null);
       }
     }
   }, []);
@@ -65,14 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     let subscription: { unsubscribe: () => void } | null = null;
 
-    // Surface any OAuth error returned in query/hash by Supabase
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
       const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-      const oauthErr =
-        searchParams.get('error_description') || hashParams.get('error_description');
+      const oauthErr = searchParams.get('error_description') || hashParams.get('error_description');
+
       if (oauthErr) {
         setAuthError(oauthErr);
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
 
@@ -85,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
         return;
       }
+
       setAuthConfigured(true);
 
       const providerEnabled = await isGoogleProviderEnabled();
@@ -92,30 +107,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setGoogleEnabled(providerEnabled);
       }
 
-      const { data } = await client.auth.getSession();
-      if (!active) return;
-
-      const initialUser = data.session?.user ?? null;
-      setAuthUser(initialUser);
-      if (initialUser) {
-        await loadWorkspaceProfile();
-      }
-      if (active) setLoading(false);
-
-      const listener = client.auth.onAuthStateChange(async (_event, session) => {
+      const listener = client.auth.onAuthStateChange((event, session) => {
         if (!active) return;
-        const nextUser = session?.user ?? null;
-        setAuthUser(nextUser);
-        if (nextUser) {
-          setLoading(true);
-          await loadWorkspaceProfile();
-          if (active) setLoading(false);
-        } else {
-          setProfile(null);
-          setWorkspace(null);
-          setLoading(false);
-        }
+
+        setTimeout(async () => {
+          if (!active) return;
+          const nextUser = session?.user ?? null;
+          setAuthUser(nextUser);
+
+          if (nextUser) {
+            const isNewUser = nextUser.id !== loadedUserIdRef.current;
+            if (event !== 'TOKEN_REFRESHED' && isNewUser) {
+              setLoading(true);
+            }
+            await loadWorkspaceProfile();
+            if (active) {
+              loadedUserIdRef.current = nextUser.id;
+              setLoading(false);
+            }
+          } else {
+            loadedUserIdRef.current = null;
+            setProfile(null);
+            setWorkspace(null);
+            setLoading(false);
+          }
+        }, 0);
       });
+
       subscription = listener.data.subscription;
     })();
 
@@ -124,7 +142,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription?.unsubscribe();
     };
   }, [loadWorkspaceProfile]);
-
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     setAuthError(null);
     const client = await getSupabaseClient();
@@ -177,7 +194,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthError('Supabase Auth is not configured yet.');
       return;
     }
-
     const enabled = await isGoogleProviderEnabled();
     if (enabled === false) {
       setGoogleEnabled(false);
@@ -186,7 +202,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
       return;
     }
-
     const { error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -201,34 +216,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     const client = await getSupabaseClient();
     await client?.auth.signOut();
+    loadedUserIdRef.current = null;
     setProfile(null);
     setWorkspace(null);
   }, []);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        authUser,
-        authConfigured,
-        googleEnabled,
-        profile,
-        workspace,
-        realtimeMode,
-        loading,
-        authError,
-        signInWithEmail,
-        signUpWithEmail,
-        signInWithGoogle,
-        signOut,
-        refreshProfile: loadWorkspaceProfile,
-        clearAuthError,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      authUser,
+      authConfigured,
+      googleEnabled,
+      profile,
+      workspace,
+      realtimeMode,
+      loading,
+      authError,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+      refreshProfile: loadWorkspaceProfile,
+      clearAuthError,
+    }),
+    [
+      authUser,
+      authConfigured,
+      googleEnabled,
+      profile,
+      workspace,
+      realtimeMode,
+      loading,
+      authError,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+      loadWorkspaceProfile,
+      clearAuthError,
+    ],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
