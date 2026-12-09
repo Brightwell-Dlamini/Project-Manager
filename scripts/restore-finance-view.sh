@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Restores FinanceView.tsx from the last good commit and adds PDF download support.
+# Used by package.json "prebuild" so Vercel always builds the full UI + PDF button.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "Downloading FinanceView from a43b973..."
+echo "[restore-finance] Downloading FinanceView from a43b973..."
 curl -fsSL \
   "https://raw.githubusercontent.com/Brightwell-Dlamini/Project-Manager/a43b9739085b83412c0b0d6a077195e5aa7766f4/src/components/finance/FinanceView.tsx" \
   -o src/components/finance/FinanceView.tsx
@@ -40,7 +41,10 @@ new_imp = """import {
 } from 'lucide-react';
 import { apiDownload, apiFetch } from '../../lib/api';"""
 if old_imp not in text:
-    raise SystemExit('Import block not found — file may already be patched')
+    if 'handleDownloadPdf' in text and 'apiDownload' in text:
+        print(f'[restore-finance] Already patched ({len(text)} bytes)')
+        raise SystemExit(0)
+    raise SystemExit('Import block not found — unexpected FinanceView content')
 text = text.replace(old_imp, new_imp)
 
 # 2. Handler after handleConvert
@@ -79,30 +83,25 @@ if needle not in text:
 text = text.replace(needle, fn)
 
 # 3. PDF button before delete
-old_btn = """                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
-                        <Trash2 className="h-3.5 w-3.5" />
+old_btn = """                      <Button size=\"sm\" variant=\"ghost\" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
+                        <Trash2 className=\"h-3.5 w-3.5\" />
                       </Button>"""
 new_btn = """                      <Button
-                        size="sm"
-                        variant="secondary"
+                        size=\"sm\"
+                        variant=\"secondary\"
                         disabled={busy}
                         onClick={() => void handleDownloadPdf(doc.id, doc.docNumber)}
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        <Download className=\"h-3.5 w-3.5\" />
                         PDF
                       </Button>
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
-                        <Trash2 className="h-3.5 w-3.5" />
+                      <Button size=\"sm\" variant=\"ghost\" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
+                        <Trash2 className=\"h-3.5 w-3.5\" />
                       </Button>"""
 if old_btn not in text:
     raise SystemExit('Delete button block not found')
 text = text.replace(old_btn, new_btn)
 
 path.write_text(text)
-print(f'Restored {path} ({len(text)} bytes) with PDF download support')
+print(f'[restore-finance] Restored {path} ({len(text)} bytes) with PDF download support')
 PY
-
-echo "Done. Commit and push:"
-echo "  git add src/components/finance/FinanceView.tsx"
-echo "  git commit -m 'fix(finance): restore FinanceView with PDF download'"
-echo "  git push origin main"
