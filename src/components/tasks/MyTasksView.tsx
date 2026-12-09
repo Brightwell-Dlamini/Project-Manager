@@ -25,7 +25,7 @@ export function MyTasksView({
 }: {
   profile: Profile;
   team: Profile[];
-  onSelectTask: (taskId: number) => void;
+  onSelectTask: (taskId: number, projectId: number) => void;
   refreshSignal: number;
 }) {
   const isLead = profile?.role === 'admin' || profile?.role === 'manager';
@@ -160,6 +160,11 @@ export function MyTasksView({
       setSortField('priority');
       setSortAsc(false);
     }
+  };
+
+  const selectTask = (taskId: number) => {
+    const t = tasks.find((x) => x.id === taskId);
+    if (t) onSelectTask(t.id, t.projectId);
   };
 
   return (
@@ -299,7 +304,7 @@ export function MyTasksView({
                     <button
                       key={item.taskId}
                       type="button"
-                      onClick={() => onSelectTask(item.taskId)}
+                      onClick={() => selectTask(item.taskId)}
                       className="rounded-xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3.5 text-left hover:border-[#C59436] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
                       <div>
@@ -345,7 +350,7 @@ export function MyTasksView({
           tasks={tasks}
           team={team}
           showProjectColumn
-          onSelectTask={onSelectTask}
+          onSelectTask={selectTask}
           onUpdateStatus={handleUpdateStatus}
           onUpdatePriority={handleUpdatePriority}
           onUpdateAssignee={isLead ? handleUpdateAssignee : undefined}
@@ -357,7 +362,7 @@ export function MyTasksView({
           }}
         />
       ) : (
-        <TaskCalendarView tasks={calendarTasks} onSelectTask={onSelectTask} />
+        <TaskCalendarView tasks={calendarTasks} onSelectTask={selectTask} />
       )}
     </motion.div>
   );
