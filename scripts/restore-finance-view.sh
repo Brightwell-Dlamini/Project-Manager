@@ -11,6 +11,7 @@ curl -fsSL \
 
 python3 << 'PY'
 from pathlib import Path
+import re
 path = Path('src/components/finance/FinanceView.tsx')
 text = path.read_text()
 
@@ -82,25 +83,29 @@ if needle not in text:
     raise SystemExit('handleConvert block not found')
 text = text.replace(needle, fn)
 
-# 3. PDF button before delete
-old_btn = """                      <Button size=\"sm\" variant=\"ghost\" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
-                        <Trash2 className=\"h-3.5 w-3.5\" />
-                      </Button>"""
-new_btn = """                      <Button
-                        size=\"sm\"
-                        variant=\"secondary\"
-                        disabled={busy}
-                        onClick={() => void handleDownloadPdf(doc.id, doc.docNumber)}
-                      >
-                        <Download className=\"h-3.5 w-3.5\" />
-                        PDF
-                      </Button>
-                      <Button size=\"sm\" variant=\"ghost\" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
-                        <Trash2 className=\"h-3.5 w-3.5\" />
-                      </Button>"""
-if old_btn not in text:
-    raise SystemExit('Delete button block not found')
-text = text.replace(old_btn, new_btn)
+# 3. PDF button before delete — regex so quote style is reliable
+pat = re.compile(
+    r'(\s*)<Button size="sm" variant="ghost" disabled=\{busy\} onClick=\{\(\) => void handleDeleteDocument\(doc\.id\)\}>\s*'
+    r'<Trash2 className="h-3\.5 w-3\.5" />\s*'
+    r'</Button>',
+    re.M
+)
+repl = r'''\1<Button
+\1  size="sm"
+\1  variant="secondary"
+\1  disabled={busy}
+\1  onClick={() => void handleDownloadPdf(doc.id, doc.docNumber)}
+\1>
+\1  <Download className="h-3.5 w-3.5" />
+\1  PDF
+\1</Button>
+\1<Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleDeleteDocument(doc.id)}>
+\1  <Trash2 className="h-3.5 w-3.5" />
+\1</Button>'''
+new_text, n = pat.subn(repl, text, count=1)
+if n != 1:
+    raise SystemExit(f'Delete button block not found (matches={n})')
+text = new_text
 
 path.write_text(text)
 print(f'[restore-finance] Restored {path} ({len(text)} bytes) with PDF download support')
