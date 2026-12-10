@@ -113,22 +113,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setTimeout(async () => {
           if (!active) return;
           const nextUser = session?.user ?? null;
-          setAuthUser(nextUser);
 
-          if (nextUser) {
-            const isNewUser = nextUser.id !== loadedUserIdRef.current;
-            if (event !== 'TOKEN_REFRESHED' && isNewUser) {
-              setLoading(true);
-            }
-            await loadWorkspaceProfile();
-            if (active) {
-              loadedUserIdRef.current = nextUser.id;
+          // Token refresh for the already-loaded user: update user object only, no reload.
+          if (event === 'TOKEN_REFRESHED' && nextUser && nextUser.id === loadedUserIdRef.current) {
+            setAuthUser(nextUser);
+            return;
+          }
+
+          // Only clear session on an explicit sign-out (not a transient null on tab focus).
+          if (!nextUser) {
+            if (event === 'SIGNED_OUT') {
+              loadedUserIdRef.current = null;
+              setAuthUser(null);
+              setProfile(null);
+              setWorkspace(null);
               setLoading(false);
             }
-          } else {
-            loadedUserIdRef.current = null;
-            setProfile(null);
-            setWorkspace(null);
+            return;
+          }
+
+          setAuthUser(nextUser);
+
+          const isNewUser = nextUser.id !== loadedUserIdRef.current;
+
+          // Same user already in workspace (e.g. tab focus / redundant SIGNED_IN): do nothing.
+          if (!isNewUser && event !== 'INITIAL_SESSION') {
+            if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+              return;
+            }
+          }
+
+          // Full-screen loader only for a genuine new sign-in.
+          if (isNewUser && event !== 'TOKEN_REFRESHED') {
+            setLoading(true);
+          }
+
+          await loadWorkspaceProfile();
+          if (active) {
+            loadedUserIdRef.current = nextUser.id;
             setLoading(false);
           }
         }, 0);
@@ -142,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription?.unsubscribe();
     };
   }, [loadWorkspaceProfile]);
+
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     setAuthError(null);
     const client = await getSupabaseClient();
