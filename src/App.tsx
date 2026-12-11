@@ -1,4 +1,4 @@
- /**
+/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -99,14 +99,13 @@ function WorkspaceShell() {
         apiFetch<{ tasks: TaskItem[] }>('/api/my-tasks'),
       ]);
       setProjects(projRes.projects);
-      setTeam(teamRes.members);
-      setMyTasks(tasksRes.tasks);
+      setTeam(teamRes.members ?? []);
+      setMyTasks(tasksRes.tasks ?? []);
     } catch {
       // Handled by individual views
     }
   }, [profile]);
-
-  useEffect(() => {
+   useEffect(() => {
     void loadWorkspaceLists();
   }, [loadWorkspaceLists, refreshSignal]);
 
@@ -132,7 +131,8 @@ function WorkspaceShell() {
     },
     [section, activeProjectId, selectedTaskId],
   );
-    const handlePollRefresh = useCallback(() => {
+
+  const handlePollRefresh = useCallback(() => {
     setRefreshSignal((s) => s + 1);
     if (selectedTaskId) setTaskDrawerTick((t) => t + 1);
     if (section === 'project_detail' && activeProjectId) {
@@ -205,8 +205,7 @@ function WorkspaceShell() {
       ? ([{ id: 'finance' as const, label: 'Finance', shortLabel: 'Finance', icon: Wallet }] as const)
       : []),
   ];
-
-  const sidebarContent = (
+   const sidebarContent = (
     <div className="flex flex-col h-full bg-white dark:bg-[#0F141C] border-r border-stone-200/90 dark:border-slate-800/90">
       <div className="h-14 px-4 flex items-center justify-between border-b border-stone-200/80 dark:border-slate-800/90">
         <button type="button" onClick={() => { setSection('overview'); setMobileMenuOpen(false); }} className="cursor-pointer">
@@ -273,7 +272,9 @@ function WorkspaceShell() {
         </button>
       </div>
     </div>
-  );  return (
+  );
+
+  return (
     <div className="min-h-screen sm3-canvas flex">
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
       {mobileMenuOpen && (
@@ -304,7 +305,7 @@ function WorkspaceShell() {
             )}
           </div>
         </header>
-        <main className="flex-1 px-3.5 py-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
+               <main className="flex-1 px-3.5 py-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
           {section === 'overview' && (
             <CompanyDashboard profile={profile} onOpenProject={openProject} onOpenTask={(projId, taskId) => { setActiveProjectId(projId); setSection('project_detail'); setSelectedTaskId(taskId); }} onOpenMyTasks={() => setSection('my_tasks')} onOpenProjects={() => setSection('projects')} onCreateProject={openCreateProject} refreshSignal={refreshSignal} />
           )}
@@ -312,7 +313,15 @@ function WorkspaceShell() {
             <ProjectsDirectory profile={profile} projects={projects} onOpenProject={openProject} onCreateProject={openCreateProject} onEditProject={openEditProject} onProjectsChanged={() => setRefreshSignal((s) => s + 1)} />
           )}
           {section === 'project_detail' && activeProjectId && (
-            <ProjectWorkspace projectId={activeProjectId} profile={profile} team={team} onBack={() => setSection('projects')} onEditProject={openEditProject} onOpenTask={(taskId) => setSelectedTaskId(taskId)} incomingTaskEvent={incomingTaskEvent} refreshSignal={refreshSignal} />
+            <ProjectWorkspace
+              projectId={activeProjectId}
+              currentUser={profile}
+              team={team}
+              onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+              onEditProject={openEditProject}
+              incomingTaskEvent={incomingTaskEvent}
+              onProjectUpdated={() => setRefreshSignal((s) => s + 1)}
+            />
           )}
           {section === 'my_tasks' && (
             <MyTasksView
@@ -392,4 +401,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-  
