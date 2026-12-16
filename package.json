@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "prebuild": "bash scripts/patch-task-drawer.sh",
+    "prebuild": "bash scripts/assemble-ws.sh",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts",
     "db:studio": "drizzle-kit studio --config=src/db/drizzle.config.ts",
-    "assemble:shell": "bash scripts/assemble-shell.sh",
+    "assemble:shell": "bash scripts/assemble-ws.sh",
     "restore:app": "bash scripts/restore-app.sh",
     "restore:finance": "bash scripts/restore-finance-view.sh"
   },
