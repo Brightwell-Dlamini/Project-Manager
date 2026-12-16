@@ -47,10 +47,12 @@ export function MyTasksView({
       const res = await apiFetch<{ tasks: TaskItem[]; scope?: 'workspace' | 'assigned' }>(
         '/api/my-tasks',
       );
-      setTasks(res.tasks);
+      // Guard against a missing/undefined tasks array so list filters never crash
+      setTasks(Array.isArray(res.tasks) ? res.tasks : []);
       setScope(res.scope === 'workspace' ? 'workspace' : 'assigned');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load your tasks');
+      setTasks([]);
     } finally {
       setLoading(false);
     }
@@ -147,7 +149,7 @@ export function MyTasksView({
     const rank: Record<TaskPriority, number> = { urgent: 4, high: 3, medium: 2, low: 1 };
     if (sortField !== 'priority') return tasks;
     return [...tasks].sort((a, b) => {
-      const cmp = rank[a.priority] - rank[b.priority];
+      const cmp = (rank[a.priority] ?? 0) - (rank[b.priority] ?? 0);
       if (cmp !== 0) return sortAsc ? cmp : -cmp;
       return (a.dueDate ?? '9999-99-99').localeCompare(b.dueDate ?? '9999-99-99');
     });
