@@ -1,0 +1,33 @@
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            {canManageProjects && section !== 'project_detail' && (
+              <Button size="sm" onClick={openCreateProject}><Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">New Project</span><span className="sm:hidden">New</span></Button>
+            )}
+          </div>
+        </header>
+               <main className="flex-1 px-3.5 py-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
+          {section === 'overview' && (
+            <CompanyDashboard profile={profile} onOpenProject={openProject} onOpenTask={(projId, taskId) => { setActiveProjectId(projId); setSection('project_detail'); setSelectedTaskId(taskId); }} onOpenMyTasks={() => setSection('my_tasks')} onOpenProjects={() => setSection('projects')} onCreateProject={openCreateProject} refreshSignal={refreshSignal} />
+          )}
+          {section === 'projects' && (
+            <ProjectsDirectory profile={profile} projects={projects} onOpenProject={openProject} onCreateProject={openCreateProject} onEditProject={openEditProject} onProjectsChanged={() => setRefreshSignal((s) => s + 1)} />
+          )}
+          {section === 'project_detail' && activeProjectId && (
+            <ErrorBoundary fallbackTitle="Project workspace failed to render">
+            <ProjectWorkspace
+              projectId={activeProjectId}
+              currentUser={profile}
+              team={team}
+              onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+              onEditProject={openEditProject}
+              incomingTaskEvent={incomingTaskEvent}
+              onProjectUpdated={() => setRefreshSignal((s) => s + 1)}
+            />
+            </ErrorBoundary>
+          )}
+          {section === 'my_tasks' && (
+            <ErrorBoundary fallbackTitle="My Tasks failed to render">
+            <MyTasksView
+              profile={profile}
+              team={team}
+              onSelectTask={(taskId, projectId) => {
