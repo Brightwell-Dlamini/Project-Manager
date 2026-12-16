@@ -218,6 +218,7 @@ export function TaskDetailView({
                 editingDescription={editingDescription}
                 setEditingDescription={setEditingDescription}
                 handleSaveDescription={handleSaveDescription}
+                team={team}
               />
               <TaskDetailSecondary
                 task={task}
