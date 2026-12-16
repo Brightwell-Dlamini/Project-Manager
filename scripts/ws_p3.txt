@@ -1,0 +1,67 @@
+    );
+  }
+
+  if (!profile) {
+    return (
+      <>
+        <SignInScreen darkMode={darkMode} onToggleTheme={() => setDarkMode((d) => !d)} />
+        <OfflineBanner />
+      </>
+    );
+  }
+
+  const canManageProjects = profile.role === 'admin' || profile.role === 'manager';
+  const canAccessFinance =
+    canManageProjects || (profile.department || '').trim().toLowerCase() === 'finance';
+  const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
+
+  const openProject = (projectId: number) => {
+    setActiveProjectId(projectId);
+    setSection('project_detail');
+    setMobileMenuOpen(false);
+  };
+
+  const openCreateProject = () => {
+    setEditingProject(null);
+    setProjectFormOpen(true);
+    setMobileMenuOpen(false);
+  };
+
+  const openEditProject = (project: Project) => {
+    setEditingProject(project);
+    setProjectFormOpen(true);
+  };
+
+  const breadcrumbLabel = (() => {
+    if (section === 'overview') return 'Overview';
+    if (section === 'projects') return 'Projects';
+    if (section === 'my_tasks') return 'My Tasks';
+    if (section === 'team') return 'Team & Access';
+    if (section === 'finance') return 'Finance';
+    return activeProject ? activeProject.title : 'Project Workspace';
+  })();
+
+  const sidebarContent = (
+    <WorkspaceSidebar
+      section={section}
+      setSection={setSection}
+      setMobileMenuOpen={setMobileMenuOpen}
+      setCommandOpen={setCommandOpen}
+      projects={projects}
+      activeProjectId={activeProjectId}
+      openProject={openProject}
+      openCreateProject={openCreateProject}
+      canManageProjects={canManageProjects}
+      canAccessFinance={canAccessFinance}
+      profile={profile}
+      darkMode={darkMode}
+      setDarkMode={setDarkMode}
+      signOut={signOut}
+    />
+  );
+
+  return (
+    <div className="min-h-screen sm3-canvas flex">
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden bg-slate-950/55 flex" onMouseDown={(e) => { if (e.target === e.currentTarget) setMobileMenuOpen(false); }}>
