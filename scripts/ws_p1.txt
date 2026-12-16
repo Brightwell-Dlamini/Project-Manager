@@ -1,0 +1,50 @@
+
+  const [section, setSection] = useState<NavSection>('overview');
+  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [myTasks, setMyTasks] = useState<TaskItem[]>([]);
+  const [team, setTeam] = useState<Profile[]>([]);
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  const [darkMode, setDarkMode] = useState<boolean>(getInitialTheme);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [taskDrawerTick, setTaskDrawerTick] = useState(0);
+  const [incomingTaskEvent, setIncomingTaskEvent] = useState<{
+    type: 'created' | 'updated' | 'deleted' | 'project_updated';
+    task?: TaskItem;
+    taskId?: number;
+    seq: number;
+  } | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    window.localStorage.setItem('sm3-flow-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const loadWorkspaceLists = useCallback(async () => {
+    if (!profile) return;
+    try {
+      const [projRes, teamRes, tasksRes] = await Promise.all([
+        apiFetch<{ projects: Project[] }>('/api/projects'),
+        apiFetch<{ members: Profile[] }>('/api/team'),
+        apiFetch<{ tasks: TaskItem[] }>('/api/my-tasks'),
+      ]);
+      setProjects(projRes.projects);
+      setTeam(teamRes.members ?? []);
+      setMyTasks(tasksRes.tasks ?? []);
