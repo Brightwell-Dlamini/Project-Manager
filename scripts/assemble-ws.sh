@@ -2,6 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p src/components/layout
-cat scripts/ws_p0.txt scripts/ws_p1.txt scripts/ws_p2.txt scripts/ws_p3.txt > src/components/layout/WorkspaceShell.tsx
+cat scripts/ws_p0.txt scripts/ws_p1.txt scripts/ws_p2.txt scripts/ws_p3.txt scripts/ws_p4.txt scripts/ws_p5.txt scripts/ws_p6.txt scripts/ws_p7.txt > src/components/layout/WorkspaceShell.tsx
 echo "[assemble-ws] Wrote WorkspaceShell.tsx ($(wc -c < src/components/layout/WorkspaceShell.tsx) bytes)"
 bash scripts/patch-task-drawer.sh
