@@ -144,13 +144,9 @@ export function TaskDetailView({
       >
         <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-4 border-b border-stone-200/80 dark:border-slate-800">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              #{taskId}
-            </span>
+            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">#{taskId}</span>
             {task?.projectTitle && (
-              <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {task.projectTitle}
-              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 truncate">{task.projectTitle}</span>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -244,6 +240,7 @@ export function TaskDetailView({
                 postingComment={postingComment}
                 handleDeleteComment={handleDeleteComment}
                 currentUser={currentUser}
+                team={team}
               />
             </>
           )}
