@@ -35,6 +35,9 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Safety net: never leave the full-screen loader up indefinitely. */
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 12_000;
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authConfigured, setAuthConfigured] = useState(true);
@@ -46,6 +49,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const loadedUserIdRef = useRef<string | null>(null);
+  const bootstrapDoneRef = useRef(false);
+
+  const finishBootstrap = useCallback(() => {
+    if (bootstrapDoneRef.current) return;
+    bootstrapDoneRef.current = true;
+    setLoading(false);
+  }, []);
 
   const loadWorkspaceProfile = useCallback(async () => {
     try {
@@ -78,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     let subscription: { unsubscribe: () => void } | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
@@ -90,80 +101,116 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // Hard timeout so a hung Supabase/network path cannot leave the UI on "Loading SM3 Flow...".
+    timeoutId = setTimeout(() => {
+      if (!active) return;
+      if (!bootstrapDoneRef.current) {
+        console.warn('[auth] Bootstrap timed out; clearing loading state');
+        finishBootstrap();
+      }
+    }, AUTH_BOOTSTRAP_TIMEOUT_MS);
+
     (async () => {
       const client = await getSupabaseClient();
       if (!active) return;
 
       if (!client) {
         setAuthConfigured(false);
-        setLoading(false);
+        finishBootstrap();
         return;
       }
 
       setAuthConfigured(true);
 
-      const providerEnabled = await isGoogleProviderEnabled();
-      if (active && providerEnabled !== null) {
-        setGoogleEnabled(providerEnabled);
+      try {
+        const providerEnabled = await isGoogleProviderEnabled();
+        if (active && providerEnabled !== null) {
+          setGoogleEnabled(providerEnabled);
+        }
+      } catch {
+        // Non-fatal; Google button can still be attempted.
+      }
+
+      const applySession = async (event: string, session: { user: User } | null) => {
+        if (!active) return;
+
+        const nextUser = session?.user ?? null;
+
+        // Token refresh for the already-loaded user: update user object only, no reload.
+        if (event === 'TOKEN_REFRESHED' && nextUser && nextUser.id === loadedUserIdRef.current) {
+          setAuthUser(nextUser);
+          return;
+        }
+
+        // No authenticated user: show sign-in. Must clear loading for INITIAL_SESSION
+        // as well as SIGNED_OUT — otherwise first visit hangs on "Loading SM3 Flow...".
+        if (!nextUser) {
+          loadedUserIdRef.current = null;
+          setAuthUser(null);
+          setProfile(null);
+          setWorkspace(null);
+          finishBootstrap();
+          return;
+        }
+
+        setAuthUser(nextUser);
+
+        const isNewUser = nextUser.id !== loadedUserIdRef.current;
+
+        // Same user already in workspace (e.g. tab focus / redundant SIGNED_IN): do nothing.
+        if (!isNewUser && event !== 'INITIAL_SESSION') {
+          if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+            return;
+          }
+        }
+
+        // Full-screen loader only for a genuine new sign-in / first bootstrap with a session.
+        if (isNewUser && event !== 'TOKEN_REFRESHED') {
+          setLoading(true);
+          bootstrapDoneRef.current = false;
+        }
+
+        await loadWorkspaceProfile();
+        if (active) {
+          loadedUserIdRef.current = nextUser.id;
+          finishBootstrap();
+        }
+      };
+
+      // Explicit getSession so bootstrap does not depend solely on onAuthStateChange timing.
+      try {
+        const { data } = await client.auth.getSession();
+        if (active) {
+          await applySession('INITIAL_SESSION', data.session);
+        }
+      } catch (err) {
+        console.warn('[auth] getSession failed', err);
+        if (active) finishBootstrap();
       }
 
       const listener = client.auth.onAuthStateChange((event, session) => {
         if (!active) return;
-
-        setTimeout(async () => {
-          if (!active) return;
-          const nextUser = session?.user ?? null;
-
-          // Token refresh for the already-loaded user: update user object only, no reload.
-          if (event === 'TOKEN_REFRESHED' && nextUser && nextUser.id === loadedUserIdRef.current) {
-            setAuthUser(nextUser);
-            return;
-          }
-
-          // Only clear session on an explicit sign-out (not a transient null on tab focus).
-          if (!nextUser) {
-            if (event === 'SIGNED_OUT') {
-              loadedUserIdRef.current = null;
-              setAuthUser(null);
-              setProfile(null);
-              setWorkspace(null);
-              setLoading(false);
-            }
-            return;
-          }
-
-          setAuthUser(nextUser);
-
-          const isNewUser = nextUser.id !== loadedUserIdRef.current;
-
-          // Same user already in workspace (e.g. tab focus / redundant SIGNED_IN): do nothing.
-          if (!isNewUser && event !== 'INITIAL_SESSION') {
-            if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-              return;
-            }
-          }
-
-          // Full-screen loader only for a genuine new sign-in.
-          if (isNewUser && event !== 'TOKEN_REFRESHED') {
-            setLoading(true);
-          }
-
-          await loadWorkspaceProfile();
-          if (active) {
-            loadedUserIdRef.current = nextUser.id;
-            setLoading(false);
-          }
+        // Defer out of the Supabase callback (recommended by Supabase docs).
+        setTimeout(() => {
+          void applySession(event, session);
         }, 0);
       });
 
       subscription = listener.data.subscription;
-    })();
+    })().catch((err) => {
+      console.warn('[auth] bootstrap failed', err);
+      if (active) {
+        setAuthConfigured(false);
+        finishBootstrap();
+      }
+    });
 
     return () => {
       active = false;
+      if (timeoutId) clearTimeout(timeoutId);
       subscription?.unsubscribe();
     };
-  }, [loadWorkspaceProfile]);
+  }, [loadWorkspaceProfile, finishBootstrap]);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     setAuthError(null);
@@ -242,6 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadedUserIdRef.current = null;
     setProfile(null);
     setWorkspace(null);
+    setLoading(false);
   }, []);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
