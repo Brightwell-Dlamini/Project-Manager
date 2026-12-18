@@ -16,13 +16,17 @@ export function ProjectsDirectory({
   onCreateProject,
   onEditProject,
   onRefresh,
+  onProjectsChanged,
 }: {
   projects: Project[];
   profile: Profile;
   onOpenProject: (projectId: number) => void;
   onCreateProject: () => void;
   onEditProject: (project: Project) => void;
-  onRefresh: () => void;
+  /** Preferred callback after archive/delete/mutate. */
+  onRefresh?: () => void;
+  /** Legacy alias — some call sites still pass this name. */
+  onProjectsChanged?: () => void;
 }) {
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [search, setSearch] = useState('');
@@ -30,6 +34,16 @@ export function ProjectsDirectory({
   const [error, setError] = useState<string | null>(null);
 
   const canManage = profile.role === 'admin' || profile.role === 'manager';
+
+  const notifyChanged = () => {
+    if (typeof onRefresh === 'function') {
+      onRefresh();
+      return;
+    }
+    if (typeof onProjectsChanged === 'function') {
+      onProjectsChanged();
+    }
+  };
 
   const filtered = useMemo(() => {
     return projects.filter((proj) => {
@@ -61,7 +75,7 @@ export function ProjectsDirectory({
         method: 'PATCH',
         body: JSON.stringify({ isArchived: !project.isArchived }),
       });
-      onRefresh();
+      notifyChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update archive state');
     } finally {
@@ -70,11 +84,19 @@ export function ProjectsDirectory({
   };
 
   const handleDelete = async (project: Project) => {
+    const confirmed =
+      typeof window === 'undefined'
+        ? true
+        : window.confirm(
+            `Delete project "${project.title}"? This cannot be undone from the app.`,
+          );
+    if (!confirmed) return;
+
     setBusyId(project.id);
     setError(null);
     try {
       await apiFetch(`/api/projects/${project.id}`, { method: 'DELETE' });
-      onRefresh();
+      notifyChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete project');
     } finally {
@@ -212,11 +234,12 @@ export function ProjectsDirectory({
                         <button
                           type="button"
                           disabled={busyId === proj.id}
-                          onClick={() => toggleArchive(proj)}
+                          onClick={() => void toggleArchive(proj)}
+                          title={proj.isArchived ? 'Restore project' : 'Archive project'}
                           aria-label={
                             proj.isArchived ? `Restore ${proj.title}` : `Archive ${proj.title}`
                           }
-                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
                         >
                           {proj.isArchived ? (
                             <ArchiveRestore className="h-3.5 w-3.5" />
@@ -228,9 +251,9 @@ export function ProjectsDirectory({
                           <button
                             type="button"
                             disabled={busyId === proj.id}
-                            onClick={() => handleDelete(proj)}
+                            onClick={() => void handleDelete(proj)}
                             aria-label={`Delete ${proj.title}`}
-                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 cursor-pointer"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
