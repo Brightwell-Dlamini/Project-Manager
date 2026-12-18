@@ -70,6 +70,17 @@ export function WorkspaceFrame(props: {
     openEditProject, sidebarContent, incomingTaskEvent,
   } = props;
 
+  const closeProjectForm = () => {
+    setProjectFormOpen(false);
+    setEditingProject(null);
+  };
+
+  const handleProjectSaved = (_project: Project) => {
+    setProjectFormOpen(false);
+    setEditingProject(null);
+    setRefreshSignal((s) => s + 1);
+  };
+
   return (
     <div className="min-h-screen sm3-canvas flex">
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
@@ -106,7 +117,14 @@ export function WorkspaceFrame(props: {
             <CompanyDashboard profile={profile} onOpenProject={openProject} onOpenTask={(projId, taskId) => { setActiveProjectId(projId); setSection('project_detail'); setSelectedTaskId(taskId); }} onOpenMyTasks={() => setSection('my_tasks')} onOpenProjects={() => setSection('projects')} onCreateProject={openCreateProject} refreshSignal={refreshSignal} />
           )}
           {section === 'projects' && (
-            <ProjectsDirectory profile={profile} projects={projects} onOpenProject={openProject} onCreateProject={openCreateProject} onEditProject={openEditProject} onProjectsChanged={() => setRefreshSignal((s) => s + 1)} />
+            <ProjectsDirectory
+              profile={profile}
+              projects={projects}
+              onOpenProject={openProject}
+              onCreateProject={openCreateProject}
+              onEditProject={openEditProject}
+              onRefresh={() => setRefreshSignal((s) => s + 1)}
+            />
           )}
           {section === 'project_detail' && activeProjectId && (
             <ErrorBoundary fallbackTitle="Project workspace failed to render">
@@ -148,9 +166,13 @@ export function WorkspaceFrame(props: {
           )}
         </main>
       </div>
-      {projectFormOpen && (
-        <ProjectFormModal project={editingProject} team={team} onClose={() => { setProjectFormOpen(false); setEditingProject(null); }} onSaved={() => { setProjectFormOpen(false); setEditingProject(null); setRefreshSignal((s) => s + 1); }} />
-      )}
+      <ProjectFormModal
+        open={projectFormOpen}
+        editingProject={editingProject}
+        team={team}
+        onClose={closeProjectForm}
+        onSaved={handleProjectSaved}
+      />
       {selectedTaskId && (
         <ErrorBoundary fallbackTitle="Task details failed to render">
         <TaskDetailDrawer
