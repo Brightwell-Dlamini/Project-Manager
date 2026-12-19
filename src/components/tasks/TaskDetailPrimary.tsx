@@ -51,6 +51,8 @@ export function TaskDetailPrimary({
   handleSaveDescription: () => void;
   team: Profile[];
 }) {
+  const clientVisible = task.clientVisible !== false;
+
   return (
     <>
       {/* Title */}
@@ -175,6 +177,35 @@ export function TaskDetailPrimary({
           placeholder="tag1, tag2"
           className="text-xs"
         />
+      </div>
+
+      {/* Client visibility */}
+      <div className="pb-5 border-b border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Visible to client
+          </label>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            When off, this task stays internal and is hidden from the client portal.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={clientVisible}
+          onClick={() => void patchTask({ clientVisible: !clientVisible })}
+          className={
+            (clientVisible ? 'bg-[#245C45]' : 'bg-stone-300 dark:bg-slate-600') +
+            ' relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors'
+          }
+        >
+          <span
+            className={
+              (clientVisible ? 'translate-x-5' : 'translate-x-1') +
+              ' pointer-events-none inline-block h-4 w-4 mt-1 rounded-full bg-white shadow transition'
+            }
+          />
+        </button>
       </div>
 
       {/* Description */}
