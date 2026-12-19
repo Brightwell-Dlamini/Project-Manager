@@ -129,6 +129,9 @@ export const tasks = pgTable('tasks', {
     .references(() => profiles.id, { onDelete: 'restrict' })
     .notNull(),
   dueDate: text('due_date'),
+  startDate: text('start_date'),
+  blockedByTaskId: integer('blocked_by_task_id'),
+  isBlocked: boolean('is_blocked').notNull().default(false),
   tags: jsonb('tags').$type<string[]>().notNull().default([]),
   clientVisible: boolean('client_visible').notNull().default(true),
   isMilestone: boolean('is_milestone').notNull().default(false),
@@ -287,6 +290,71 @@ export const financePayments = pgTable('finance_payments', {
   notes: text('notes'),
   recordedById: integer('recorded_by_id').references(() => profiles.id, { onDelete: 'set null' }),
   deletedAt: timestamp('deleted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const projectUpdates = pgTable('project_updates', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
+  authorId: integer('author_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  isPublished: boolean('is_published').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const projectRisks = pgTable('project_risks', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  severity: text('severity').notNull().default('medium'),
+  status: text('status').notNull().default('open'),
+  ownerId: integer('owner_id').references(() => profiles.id, { onDelete: 'set null' }),
+  createdById: integer('created_by_id').references(() => profiles.id, { onDelete: 'restrict' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const projectDecisions = pgTable('project_decisions', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  decidedOn: text('decided_on').notNull(),
+  decidedById: integer('decided_by_id').references(() => profiles.id, { onDelete: 'restrict' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const projectDocuments = pgTable('project_documents', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  fileName: text('file_name').notNull(),
+  storageName: text('storage_name').notNull().unique(),
+  fileSize: integer('file_size').notNull().default(0),
+  mimeType: text('mime_type').notNull().default('application/octet-stream'),
+  clientShare: boolean('client_share').notNull().default(false),
+  uploadedById: integer('uploaded_by_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const taskWatchers = pgTable('task_watchers', {
+  id: serial('id').primaryKey(),
+  taskId: integer('task_id').references(() => tasks.id, { onDelete: 'cascade' }).notNull(),
+  userId: integer('user_id').references(() => profiles.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const aiPlanBaselines = pgTable('ai_plan_baselines', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
+  createdById: integer('created_by_id').references(() => profiles.id, { onDelete: 'restrict' }).notNull(),
+  goal: text('goal'),
+  planJson: jsonb('plan_json').$type<Record<string, unknown>>().notNull().default({}),
+  accepted: boolean('accepted').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
