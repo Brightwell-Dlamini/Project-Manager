@@ -168,3 +168,32 @@ export const createProjectDocumentMetaSchema = z.object({
   description: z.string().trim().max(2000).optional().nullable(),
   clientShare: z.boolean().optional().default(false),
 });
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(1).max(10000),
+  mentionedUserIds: z.array(z.number().int().positive()).max(50).optional(),
+});
+
+export const createSubtaskSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  assigneeId: z.number().int().positive().optional().nullable(),
+  position: z.number().int().optional(),
+});
+
+export const updateSubtaskSchema = z.object({
+  title: z.string().trim().min(1).max(300).optional(),
+  isCompleted: z.boolean().optional(),
+  assigneeId: z.number().int().positive().optional().nullable(),
+  position: z.number().int().optional(),
+});
+
+export const updateProjectMembersSchema = z.object({
+  members: z
+    .array(
+      z.object({
+        userId: z.number().int().positive(),
+        projectRole: z.enum(['lead', 'contributor', 'viewer', 'client']).optional(),
+      }),
+    )
+    .max(200),
+});
