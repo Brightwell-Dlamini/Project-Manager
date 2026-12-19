@@ -138,8 +138,18 @@ export const requireFinanceAccess = (req: AuthRequest, res: Response, next: Next
   }
   if (!canAccessFinance(req.profile)) {
     res.status(403).json({
-      error: 'Forbidden: Finance module is limited to administrators, managers, and Finance department members.',
+      error:
+        'Forbidden: Finance module is limited to administrators, managers, and Finance department members.',
     });
+    return;
+  }
+  next();
+};
+
+/** Block clients from mutating tasks, subtasks, comments, attachments. */
+export const rejectClientWrites = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.profile && isClient(req.profile)) {
+    res.status(403).json({ error: 'Clients have read-only access to projects and tasks.' });
     return;
   }
   next();
