@@ -29,6 +29,15 @@ export async function listProjectsForUser(profile: Profile): Promise<Project[]> 
     let projectRows: (typeof projects.$inferSelect)[];
     if (profile.role === 'admin') {
       projectRows = await db.select().from(projects);
+    } else if (profile.role === 'client') {
+      // Clients only see projects they are explicitly linked to
+      const memberRows = await db
+        .select({ projectId: projectMembers.projectId })
+        .from(projectMembers)
+        .where(eq(projectMembers.userId, profile.id));
+      const memberIds = memberRows.map((r) => r.projectId);
+      if (memberIds.length === 0) return [];
+      projectRows = await db.select().from(projects).where(inArray(projects.id, memberIds));
     } else {
       const memberRows = await db
         .select({ projectId: projectMembers.projectId })
@@ -55,7 +64,7 @@ export async function listProjectsForUser(profile: Profile): Promise<Project[]> 
           id: m.id,
           projectId: m.projectId,
           userId: m.userId,
-          projectRole: m.projectRole as 'lead' | 'contributor' | 'viewer',
+          projectRole: m.projectRole as 'lead' | 'contributor' | 'viewer' | 'client',
           assignedById: m.assignedById,
           createdAt: toIso(m.createdAt) ?? new Date().toISOString(),
           user: profileMap.get(m.userId),
@@ -123,7 +132,7 @@ export async function getProjectById(projectId: number): Promise<Project | null>
         id: m.id,
         projectId: m.projectId,
         userId: m.userId,
-        projectRole: m.projectRole as 'lead' | 'contributor' | 'viewer',
+        projectRole: m.projectRole as 'lead' | 'contributor' | 'viewer' | 'client',
         assignedById: m.assignedById,
         createdAt: toIso(m.createdAt) ?? new Date().toISOString(),
         user: profileMap.get(m.userId),
@@ -142,14 +151,15 @@ export async function getProjectById(projectId: number): Promise<Project | null>
 }
 
 export async function createProjectRecord(
-  createdById: number,
+  creatorId: number,
   input: {
     title: string;
     description?: string | null;
-    department: string;
+    department?: string;
     status?: ProjectStatus;
     startDate?: string | null;
     endDate?: string | null;
+    budgetAmountCents?: number | null;
     memberIds?: number[];
   },
 ): Promise<Project> {
@@ -159,27 +169,36 @@ export async function createProjectRecord(
       .values({
         title: input.title,
         description: input.description ?? null,
-        department: input.department,
+        department: input.department ?? 'General',
         status: input.status ?? 'active',
-        startDate: input.startDate || null,
-        endDate: input.endDate || null,
-        createdById,
+        startDate: input.startDate ?? null,
+        endDate: input.endDate ?? null,
+        createdById: creatorId,
+        budgetAmountCents: input.budgetAmountCents ?? null,
       })
       .returning();
-    const proj = inserted[0];
-    const memberIds = Array.from(new Set([createdById, ...(input.memberIds ?? [])]));
-    if (memberIds.length > 0) {
-      await db.insert(projectMembers).values(
-        memberIds.map((userId) => ({
-          projectId: proj.id,
-          userId,
-          projectRole: userId === createdById ? 'lead' : 'contributor',
-          assignedById: createdById,
-        })),
-      );
+
+    const projectId = inserted[0].id;
+    await db.insert(projectMembers).values({
+      projectId,
+      userId: creatorId,
+      projectRole: 'lead',
+      assignedById: creatorId,
+    });
+
+    const extraIds = (input.memberIds ?? []).filter((id) => id !== creatorId);
+    for (const userId of extraIds) {
+      await db.insert(projectMembers).values({
+        projectId,
+        userId,
+        projectRole: 'contributor',
+        assignedById: creatorId,
+      });
     }
-    const full = await getProjectById(proj.id);
-    return full!;
+
+    const full = await getProjectById(projectId);
+    if (!full) throw new Error('Project created but could not be reloaded');
+    return full;
   } catch (error) {
     throw dbError('Failed to create project', error);
   }
@@ -187,7 +206,6 @@ export async function createProjectRecord(
 
 export async function updateProjectRecord(
   projectId: number,
-  actorId: number,
   input: {
     title?: string;
     description?: string | null;
@@ -196,19 +214,12 @@ export async function updateProjectRecord(
     isArchived?: boolean;
     startDate?: string | null;
     endDate?: string | null;
+    budgetAmountCents?: number | null;
   },
 ): Promise<Project | null> {
   try {
-    const existingRows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-    if (existingRows.length === 0) return null;
-    const existing = existingRows[0];
-    const nextArchived = input.isArchived ?? existing.isArchived;
-    const archivedAt =
-      input.isArchived !== undefined
-        ? input.isArchived
-          ? existing.archivedAt ?? new Date()
-          : null
-        : existing.archivedAt;
+    const existing = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+    if (existing.length === 0) return null;
 
     await db
       .update(projects)
@@ -217,51 +228,51 @@ export async function updateProjectRecord(
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.department !== undefined ? { department: input.department } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
-        isArchived: nextArchived,
-        archivedAt,
-        ...(input.startDate !== undefined ? { startDate: input.startDate || null } : {}),
-        ...(input.endDate !== undefined ? { endDate: input.endDate || null } : {}),
+        ...(input.isArchived !== undefined
+          ? {
+              isArchived: input.isArchived,
+              archivedAt: input.isArchived ? new Date() : null,
+            }
+          : {}),
+        ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
+        ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+        ...(input.budgetAmountCents !== undefined
+          ? { budgetAmountCents: input.budgetAmountCents }
+          : {}),
         updatedAt: new Date(),
       })
       .where(eq(projects.id, projectId));
 
-    return getProjectById(projectId);
+    return await getProjectById(projectId);
   } catch (error) {
     throw dbError('Failed to update project', error);
   }
 }
 
-export async function setProjectMembersRecord(
+export async function addProjectMemberRecord(
   projectId: number,
+  userId: number,
+  projectRole: string,
   assignedById: number,
-  members: Array<{ userId: number; projectRole: 'lead' | 'contributor' | 'viewer' }>,
-): Promise<Project | null> {
+): Promise<void> {
   try {
-    await db.delete(projectMembers).where(eq(projectMembers.projectId, projectId));
-    if (members.length > 0) {
-      await db.insert(projectMembers).values(
-        members.map((m) => ({
-          projectId,
-          userId: m.userId,
-          projectRole: m.projectRole,
-          assignedById,
-        })),
-      );
-    }
-    return getProjectById(projectId);
+    await db
+      .insert(projectMembers)
+      .values({ projectId, userId, projectRole, assignedById })
+      .onConflictDoNothing();
   } catch (error) {
-    throw dbError('Failed to set project members', error);
+    throw dbError('Failed to add project member', error);
   }
 }
 
-export async function deleteProjectRecord(projectId: number): Promise<boolean> {
+export async function removeProjectMemberRecord(projectId: number, userId: number): Promise<boolean> {
   try {
     const deleted = await db
-      .delete(projects)
-      .where(eq(projects.id, projectId))
-      .returning({ id: projects.id });
+      .delete(projectMembers)
+      .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
+      .returning({ id: projectMembers.id });
     return deleted.length > 0;
   } catch (error) {
-    throw dbError('Failed to delete project', error);
+    throw dbError('Failed to remove project member', error);
   }
 }
