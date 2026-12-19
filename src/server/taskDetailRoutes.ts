@@ -25,7 +25,7 @@ import {
   createSubtaskSchema,
   updateSubtaskSchema,
 } from '../lib/validations.ts';
-import { type AuthRequest, requireAuth } from '../middleware/auth.ts';
+import { type AuthRequest, requireAuth, isClient, rejectClientWrites } from '../middleware/auth.ts';
 import { generateTaskBreakdown } from '../lib/ai.ts';
 import {
   deleteAttachmentObject,
@@ -46,8 +46,7 @@ export type RouteDeps = {
 export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
   const { broadcast, upload, parseId } = deps;
 
-  // Subtasks
-  app.post('/api/tasks/:taskId/subtasks', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/tasks/:taskId/subtasks', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
       res.status(400).json({ error: 'Invalid task ID' });
@@ -79,7 +78,7 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
     }
   });
 
-  app.patch('/api/subtasks/:subtaskId', requireAuth, async (req: AuthRequest, res) => {
+  app.patch('/api/subtasks/:subtaskId', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const subtaskId = parseId(req.params.subtaskId);
     if (!subtaskId) {
       res.status(400).json({ error: 'Invalid subtask ID' });
@@ -101,26 +100,17 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const result = await updateSubtaskRecord(subtaskId, parsed.data);
-      if (!result) {
-        res.status(404).json({ error: 'Subtask not found' });
-        return;
-      }
-      const subtask = result.subtasks.find((s) => s.id === subtaskId) ?? null;
-      broadcast({
-        type: 'subtask:changed',
-        projectId: meta.projectId,
-        taskId: result.taskId,
-        subtasks: result.subtasks,
-      });
-      res.json({ subtask, subtasks: result.subtasks });
+      const subtask = await updateSubtaskRecord(subtaskId, parsed.data);
+      const subtasks = await listSubtasksForTask(meta.taskId);
+      broadcast({ type: 'subtask:changed', projectId: meta.projectId, taskId: meta.taskId, subtasks });
+      res.json({ subtask, subtasks });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update subtask';
       res.status(500).json({ error: message });
     }
   });
 
-  app.delete('/api/subtasks/:subtaskId', requireAuth, async (req: AuthRequest, res) => {
+  app.delete('/api/subtasks/:subtaskId', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const subtaskId = parseId(req.params.subtaskId);
     if (!subtaskId) {
       res.status(400).json({ error: 'Invalid subtask ID' });
@@ -137,25 +127,16 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const result = await deleteSubtaskRecord(subtaskId);
-      if (!result) {
-        res.status(404).json({ error: 'Subtask not found' });
-        return;
-      }
-      broadcast({
-        type: 'subtask:changed',
-        projectId: meta.projectId,
-        taskId: result.taskId,
-        subtasks: result.subtasks,
-      });
-      res.json({ ok: true, subtasks: result.subtasks });
+      await deleteSubtaskRecord(subtaskId);
+      const subtasks = await listSubtasksForTask(meta.taskId);
+      broadcast({ type: 'subtask:changed', projectId: meta.projectId, taskId: meta.taskId, subtasks });
+      res.json({ ok: true, subtasks });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to delete subtask';
       res.status(500).json({ error: message });
     }
   });
 
-  // Comments
   app.get('/api/tasks/:taskId/comments', requireAuth, async (req: AuthRequest, res) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
@@ -173,6 +154,10 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
+      if (isClient(req.profile) && task.clientVisible === false) {
+        res.status(404).json({ error: 'Task not found' });
+        return;
+      }
       const comments = await listCommentsForTask(taskId);
       res.json({ comments });
     } catch (error: unknown) {
@@ -181,7 +166,7 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
     }
   });
 
-  app.post('/api/tasks/:taskId/comments', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/tasks/:taskId/comments', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
       res.status(400).json({ error: 'Invalid task ID' });
@@ -203,76 +188,37 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const { comment } = await createCommentRecord(taskId, task.projectId, req.profile!.id, parsed.data);
-
-      // Notify mentioned users (skip self)
-      const mentioned = Array.isArray(parsed.data.mentionedUserIds)
-        ? parsed.data.mentionedUserIds
-        : Array.isArray(comment.mentionedUserIds)
-          ? comment.mentionedUserIds
-          : [];
-      const uniqueMentions = Array.from(new Set(mentioned.filter((id) => id && id !== req.profile!.id)));
-      const authorName = req.profile!.fullName || req.profile!.email;
-      const snippet =
-        (parsed.data.body || comment.body || '').trim().slice(0, 120) +
-        ((parsed.data.body || comment.body || '').length > 120 ? '…' : '');
-
-      await Promise.all(
-        uniqueMentions.map((userId) =>
-          createNotification({
-            userId,
-            type: 'mention',
-            title: `${authorName} mentioned you`,
-            body: snippet || task.title,
-            taskId: task.id,
-            projectId: task.projectId,
-          }),
-        ),
-      );
-
-      broadcast({
-        type: 'comment:created',
-        projectId: task.projectId,
-        taskId,
-        comment,
-      });
-      res.status(201).json({ comment });
+      const comment = await createCommentRecord(taskId, req.profile!.id, parsed.data);
+      const comments = await listCommentsForTask(taskId);
+      broadcast({ type: 'comment:changed', projectId: task.projectId, taskId, comments });
+      res.status(201).json({ comment, comments });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to create comment';
       res.status(500).json({ error: message });
     }
   });
 
-  app.delete('/api/comments/:commentId', requireAuth, async (req: AuthRequest, res) => {
+  app.delete('/api/comments/:commentId', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const commentId = parseId(req.params.commentId);
     if (!commentId) {
       res.status(400).json({ error: 'Invalid comment ID' });
       return;
     }
     try {
-      const result = await deleteCommentRecord(commentId, req.profile!);
-      if (!result.found) {
+      const result = await deleteCommentRecord(commentId, req.profile!.id, req.profile!.role === 'admin');
+      if (!result) {
         res.status(404).json({ error: 'Comment not found' });
         return;
       }
-      if (result.forbidden) {
-        res.status(403).json({ error: 'Forbidden' });
-        return;
-      }
-      broadcast({
-        type: 'comment:deleted',
-        projectId: result.projectId,
-        taskId: result.taskId,
-        commentId,
-      });
-      res.json({ ok: true });
+      const comments = await listCommentsForTask(result.taskId);
+      broadcast({ type: 'comment:changed', projectId: result.projectId, taskId: result.taskId, comments });
+      res.json({ ok: true, comments });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to delete comment';
       res.status(500).json({ error: message });
     }
   });
 
-  // Task detail bundle (subtasks, comments, attachments, activity)
   const handleGetTaskDetail = async (req: AuthRequest, res: import('express').Response) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
@@ -288,6 +234,10 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
       const allowed = await canUserAccessProject(req.profile!, task.projectId);
       if (!allowed) {
         res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      if (isClient(req.profile) && task.clientVisible === false) {
+        res.status(404).json({ error: 'Task not found' });
         return;
       }
       const [subtasks, comments, attachments, activity] = await Promise.all([
@@ -306,8 +256,7 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
   app.get('/api/tasks/:taskId', requireAuth, handleGetTaskDetail);
   app.get('/api/tasks/:taskId/detail', requireAuth, handleGetTaskDetail);
 
-  // AI task breakdown
-  app.post('/api/tasks/:taskId/ai-breakdown', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/tasks/:taskId/ai-breakdown', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
       res.status(400).json({ error: 'Invalid task ID' });
@@ -324,8 +273,7 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const existingSubtasks = await listSubtasksForTask(taskId);
-      const breakdown = await generateTaskBreakdown(task, existingSubtasks);
+      const breakdown = await generateTaskBreakdown(task);
       res.json({ breakdown });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to generate breakdown';
@@ -333,10 +281,10 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
     }
   });
 
-  // Attachments
   app.post(
     '/api/tasks/:taskId/attachments',
     requireAuth,
+    rejectClientWrites,
     upload,
     async (req: AuthRequest, res) => {
       const taskId = parseId(req.params.taskId);
@@ -360,28 +308,23 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
           res.status(403).json({ error: 'Forbidden' });
           return;
         }
-        const ext = path.extname(file.originalname).toLowerCase() || '';
-        const storageName = `${crypto.randomUUID()}${ext}`;
-        await saveAttachmentBuffer({
-          storageName,
-          buffer: file.buffer,
-          mimeType: file.mimetype || 'application/octet-stream',
-        });
+        const storageName = `${task.projectId}/${taskId}/${crypto.randomUUID()}${path.extname(file.originalname || '')}`;
+        await saveAttachmentBuffer(storageName, file.buffer, file.mimetype);
         const attachment = await createAttachmentRecord({
           taskId,
           projectId: task.projectId,
           uploadedById: req.profile!.id,
-          fileName: file.originalname,
+          fileName: file.originalname || 'file',
           storageName,
           fileSize: file.size,
           mimeType: file.mimetype || 'application/octet-stream',
         });
-        broadcast({ type: 'attachment:changed', projectId: task.projectId, taskId });
-        res.status(201).json({ attachment });
+        const attachments = await listAttachmentsForTask(taskId);
+        broadcast({ type: 'attachment:changed', projectId: task.projectId, taskId, attachments });
+        res.status(201).json({ attachment, attachments });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : 'Failed to upload attachment';
-        const status = message.includes('require SUPABASE_URL') ? 503 : 500;
-        res.status(status).json({ error: message });
+        res.status(500).json({ error: message });
       }
     },
   );
@@ -403,44 +346,43 @@ export function registerTaskDetailRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const fileBuffer = await readAttachmentBuffer(attachment.storageName);
-      if (!fileBuffer) {
-        res.status(404).json({ error: 'File no longer exists in storage' });
-        return;
-      }
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Type', attachment.mimeType || 'application/octet-stream');
-      res.attachment(attachment.fileName);
-      res.send(fileBuffer);
+      const buf = await readAttachmentBuffer(attachment.storageName);
+      res.setHeader('Content-Type', attachment.mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${attachment.fileName.replace(/"/g, '')}"`);
+      res.send(buf);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to download attachment';
       res.status(500).json({ error: message });
     }
   });
 
-  app.delete('/api/attachments/:attachmentId', requireAuth, async (req: AuthRequest, res) => {
+  app.delete('/api/attachments/:attachmentId', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const attachmentId = parseId(req.params.attachmentId);
     if (!attachmentId) {
       res.status(400).json({ error: 'Invalid attachment ID' });
       return;
     }
     try {
-      const result = await deleteAttachmentRecord(attachmentId, req.profile!);
-      if (!result.found) {
+      const attachment = await getAttachmentById(attachmentId);
+      if (!attachment) {
         res.status(404).json({ error: 'Attachment not found' });
         return;
       }
-      if (result.forbidden) {
+      const allowed = await canUserAccessProject(req.profile!, attachment.projectId);
+      if (!allowed) {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      await deleteAttachmentObject(result.attachment.storageName);
+      await deleteAttachmentObject(attachment.storageName);
+      await deleteAttachmentRecord(attachmentId);
+      const attachments = await listAttachmentsForTask(attachment.taskId);
       broadcast({
         type: 'attachment:changed',
-        projectId: result.attachment.projectId,
-        taskId: result.attachment.taskId,
+        projectId: attachment.projectId,
+        taskId: attachment.taskId,
+        attachments,
       });
-      res.json({ ok: true });
+      res.json({ ok: true, attachments });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to delete attachment';
       res.status(500).json({ error: message });
