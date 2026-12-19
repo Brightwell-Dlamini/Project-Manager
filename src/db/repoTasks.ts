@@ -34,6 +34,22 @@ export async function listTasksForUser(profile: Profile): Promise<TaskItem[]> {
     const projectIds = accessibleProjects.filter((p) => !p.isArchived).map((p) => p.id);
     if (projectIds.length === 0) return [];
 
+    // Clients see every client-visible task on linked projects (progress board)
+    if (profile.role === 'client') {
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(
+          and(
+            inArray(tasks.projectId, projectIds),
+            eq(tasks.clientVisible, true),
+            isNull(tasks.deletedAt),
+          ),
+        )
+        .orderBy(asc(tasks.dueDate), desc(tasks.updatedAt));
+      return await hydrateTasks(rows);
+    }
+
     const rows = await db
       .select()
       .from(tasks)
@@ -51,71 +67,90 @@ export async function listTasksForUser(profile: Profile): Promise<TaskItem[]> {
   }
 }
 
-export async function getTaskById(taskId: number): Promise<TaskItem | null> {
+/** Project tasks for a client portal view (client_visible only). */
+export async function listClientTasksForProject(
+  profile: Profile,
+  projectId: number,
+): Promise<TaskItem[]> {
+  if (profile.role !== 'client') {
+    return listTasksForProject(projectId);
+  }
   try {
     const rows = await db
       .select()
       .from(tasks)
-      .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt)))
-      .limit(1);
-    if (rows.length === 0) return null;
-    const hydrated = await hydrateTasks(rows);
-    return hydrated[0] ?? null;
+      .where(
+        and(
+          eq(tasks.projectId, projectId),
+          eq(tasks.clientVisible, true),
+          isNull(tasks.deletedAt),
+        ),
+      )
+      .orderBy(asc(tasks.position), asc(tasks.id));
+    return await hydrateTasks(rows);
+  } catch (error) {
+    throw dbError('Failed to fetch client project tasks', error);
+  }
+}
+
+export async function getTaskById(taskId: number): Promise<TaskItem | null> {
+  try {
+    const rows = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+    if (rows.length === 0 || rows[0].deletedAt) return null;
+    const [hydrated] = await hydrateTasks(rows);
+    return hydrated ?? null;
   } catch (error) {
     throw dbError('Failed to fetch task', error);
   }
 }
 
 export async function createTaskRecord(
-  reporterId: number,
+  actorId: number,
   input: {
     projectId: number;
     title: string;
     description?: string | null;
-    status: TaskStatus;
-    priority: TaskPriority;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    position?: number;
     assigneeId?: number | null;
     dueDate?: string | null;
     tags?: string[];
     isMilestone?: boolean;
+    clientVisible?: boolean;
   },
-): Promise<{ task: TaskItem }> {
+): Promise<TaskItem> {
   try {
-    const maxPos = await db
-      .select({ maxPos: sql<number>`coalesce(max(${tasks.position}), 0)` })
-      .from(tasks)
-      .where(and(eq(tasks.projectId, input.projectId), isNull(tasks.deletedAt)));
-    const position = (maxPos[0]?.maxPos ?? 0) + 1000;
-
     const inserted = await db
       .insert(tasks)
       .values({
         projectId: input.projectId,
         title: input.title,
         description: input.description ?? null,
-        status: input.status,
-        priority: input.priority,
-        position,
+        status: input.status ?? 'todo',
+        priority: input.priority ?? 'medium',
+        position: input.position ?? 1000,
         assigneeId: input.assigneeId ?? null,
-        reporterId,
-        dueDate: input.dueDate || null,
+        reporterId: actorId,
+        dueDate: input.dueDate ?? null,
         tags: input.tags ?? [],
+        clientVisible: input.clientVisible !== false,
         isMilestone: input.isMilestone ?? false,
         completedAt: input.status === 'done' ? new Date() : null,
       })
       .returning();
 
-    const task = inserted[0];
     await db.insert(activityLogs).values({
       projectId: input.projectId,
-      taskId: task.id,
-      actorId: reporterId,
+      taskId: inserted[0].id,
+      actorId,
       action: 'task.created',
-      changes: { title: task.title, status: task.status, priority: task.priority },
+      changes: { title: input.title },
     });
 
-    const hydrated = await hydrateTasks([task]);
-    return { task: hydrated[0] ?? (task as unknown as TaskItem) };
+    const task = await getTaskById(inserted[0].id);
+    if (!task) throw new Error('Task created but could not be reloaded');
+    return task;
   } catch (error) {
     throw dbError('Failed to create task', error);
   }
@@ -134,15 +169,12 @@ export async function updateTaskRecord(
     dueDate?: string | null;
     tags?: string[];
     isMilestone?: boolean;
+    clientVisible?: boolean;
   },
 ): Promise<{ task: TaskItem } | null> {
   try {
-    const existingRows = await db
-      .select()
-      .from(tasks)
-      .where(and(eq(tasks.id, taskId), isNull(tasks.deletedAt)))
-      .limit(1);
-    if (existingRows.length === 0) return null;
+    const existingRows = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+    if (existingRows.length === 0 || existingRows[0].deletedAt) return null;
     const existing = existingRows[0];
 
     const nextStatus = input.status ?? existing.status;
@@ -165,6 +197,7 @@ export async function updateTaskRecord(
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate || null } : {}),
         ...(input.tags !== undefined ? { tags: input.tags } : {}),
         ...(input.isMilestone !== undefined ? { isMilestone: input.isMilestone } : {}),
+        ...(input.clientVisible !== undefined ? { clientVisible: input.clientVisible } : {}),
         completedAt,
         updatedAt: new Date(),
       })
