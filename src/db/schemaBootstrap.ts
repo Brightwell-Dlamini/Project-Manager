@@ -59,6 +59,21 @@ async function runBootstrap(): Promise<void> {
       END $$;
     `);
 
+    // Ensure client role exists on user_role enum (idempotent)
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TYPE user_role ADD VALUE 'client';
+      EXCEPTION
+        WHEN duplicate_object THEN NULL;
+        WHEN undefined_object THEN NULL;
+      END $$;
+    `);
+
+    // Client portal: per-task visibility flag
+    await client.query(`
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS client_visible BOOLEAN NOT NULL DEFAULT true;
+    `);
+
     // Core tables (idempotent)
     await client.query(`
       CREATE TABLE IF NOT EXISTS workspace_settings (
@@ -117,7 +132,6 @@ async function runBootstrap(): Promise<void> {
       );
     `);
 
-    // Soft-add budget column if table already existed without it
     await client.query(`
       ALTER TABLE projects ADD COLUMN IF NOT EXISTS budget_amount_cents INTEGER;
     `);
@@ -153,6 +167,10 @@ async function runBootstrap(): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+    `);
+
+    await client.query(`
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS client_visible BOOLEAN NOT NULL DEFAULT true;
     `);
 
     await client.query(`
@@ -226,7 +244,6 @@ async function runBootstrap(): Promise<void> {
       );
     `);
 
-    // ---- Express Invoice style tables ----
     await client.query(`
       CREATE TABLE IF NOT EXISTS finance_clients (
         id SERIAL PRIMARY KEY,
@@ -299,7 +316,6 @@ async function runBootstrap(): Promise<void> {
       );
     `);
 
-    // Helpful indexes
     await client.query(`CREATE INDEX IF NOT EXISTS idx_finance_docs_client ON finance_documents(client_id) WHERE deleted_at IS NULL;`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_finance_docs_status ON finance_documents(status) WHERE deleted_at IS NULL;`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_finance_docs_type ON finance_documents(doc_type) WHERE deleted_at IS NULL;`);
