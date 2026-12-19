@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'manager' | 'member';
+export type UserRole = 'admin' | 'manager' | 'member' | 'client';
 export type ProjectStatus = 'active' | 'on_hold' | 'completed';
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'review' | 'done';
@@ -40,7 +40,7 @@ export interface ProjectMember {
   id: number;
   projectId: number;
   userId: number;
-  projectRole: 'lead' | 'contributor' | 'viewer';
+  projectRole: 'lead' | 'contributor' | 'viewer' | 'client';
   assignedById: number | null;
   createdAt: string;
   user?: Profile;
@@ -127,6 +127,8 @@ export interface TaskItem {
   reporterId: number;
   dueDate: string | null;
   tags: string[];
+  /** When false, clients linked to the project cannot see this task. */
+  clientVisible: boolean;
   isMilestone: boolean;
   completedAt: string | null;
   deletedAt?: string | null;
