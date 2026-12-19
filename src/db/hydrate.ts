@@ -45,6 +45,7 @@ export async function hydrateTasks(taskRows: Array<typeof tasks.$inferSelect>): 
       reporterId: t.reporterId,
       dueDate: t.dueDate,
       tags: Array.isArray(t.tags) ? t.tags : [],
+      clientVisible: t.clientVisible !== false,
       isMilestone: t.isMilestone,
       completedAt: toIso(t.completedAt),
       deletedAt: toIso(t.deletedAt),
