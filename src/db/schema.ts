@@ -13,7 +13,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-export const userRoleEnum = pgEnum('user_role', ['admin', 'manager', 'member']);
+export const userRoleEnum = pgEnum('user_role', ['admin', 'manager', 'member', 'client']);
 export const projectStatusEnum = pgEnum('project_status', ['active', 'on_hold', 'completed']);
 export const taskPriorityEnum = pgEnum('task_priority', ['low', 'medium', 'high', 'urgent']);
 export const taskStatusEnum = pgEnum('task_status', [
@@ -130,6 +130,7 @@ export const tasks = pgTable('tasks', {
     .notNull(),
   dueDate: text('due_date'),
   tags: jsonb('tags').$type<string[]>().notNull().default([]),
+  clientVisible: boolean('client_visible').notNull().default(true),
   isMilestone: boolean('is_milestone').notNull().default(false),
   completedAt: timestamp('completed_at'),
   deletedAt: timestamp('deleted_at'),
@@ -216,7 +217,6 @@ export const financeExpenses = pgTable('finance_expenses', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// ---- Express Invoice style ----
 export const financeClients = pgTable('finance_clients', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
@@ -290,7 +290,6 @@ export const financePayments = pgTable('finance_payments', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// Relations
 export const profilesRelations = relations(profiles, ({ many }) => ({
   createdProjects: many(projects),
   projectMemberships: many(projectMembers),
