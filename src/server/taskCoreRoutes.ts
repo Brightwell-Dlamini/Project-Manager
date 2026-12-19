@@ -25,6 +25,8 @@ import {
   type AuthRequest,
   requireAuth,
   requireManagerOrAdmin,
+  isClient,
+  rejectClientWrites,
 } from '../middleware/auth.ts';
 import { generateProjectTaskPlan } from '../lib/ai.ts';
 import type { RealtimeEvent } from '../types/domain.ts';
@@ -42,7 +44,6 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
   app.get('/api/my-tasks', requireAuth, async (req: AuthRequest, res) => {
     try {
       const profile = req.profile!;
-      // Admins and managers see all tasks across projects they can access.
       if (profile.role === 'admin' || profile.role === 'manager') {
         const projects = await listProjectsForUser(profile);
         const activeIds = projects.filter((p) => !p.isArchived).map((p) => p.id);
@@ -53,6 +54,20 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
           return da.localeCompare(db);
         });
         res.json({ tasks, scope: 'workspace' });
+        return;
+      }
+      if (isClient(profile)) {
+        const projects = await listProjectsForUser(profile);
+        const batches = await Promise.all(projects.map((p) => listTasksForProject(p.id)));
+        const tasks = batches
+          .flat()
+          .filter((t) => t.clientVisible !== false)
+          .sort((a, b) => {
+            const da = a.dueDate ?? '9999-99-99';
+            const db = b.dueDate ?? '9999-99-99';
+            return da.localeCompare(db);
+          });
+        res.json({ tasks, scope: 'client' });
         return;
       }
       const tasks = await listTasksForUser(profile);
@@ -75,7 +90,10 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const tasks = await listTasksForProject(projectId);
+      const tasksRaw = await listTasksForProject(projectId);
+      const tasks = isClient(req.profile)
+        ? tasksRaw.filter((t) => t.clientVisible !== false)
+        : tasksRaw;
       res.json({ tasks });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load tasks';
@@ -170,7 +188,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
     },
   );
 
-  app.post('/api/tasks', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/tasks', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const parsed = createTaskSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid task payload' });
@@ -202,7 +220,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
     }
   });
 
-  app.post('/api/projects/:projectId/tasks', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/projects/:projectId/tasks', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const projectId = parseId(req.params.projectId);
     if (!projectId) {
       res.status(400).json({ error: 'Invalid project ID' });
@@ -239,7 +257,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
     }
   });
 
-  app.patch('/api/tasks/:taskId', requireAuth, async (req: AuthRequest, res) => {
+  app.patch('/api/tasks/:taskId', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
       res.status(400).json({ error: 'Invalid task ID' });
@@ -267,11 +285,8 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         return;
       }
       const hydrated = (await getTaskById(taskId)) ?? updated.task;
-
-      // Notify new assignee when ownership changes
       if (
-        parsed.data.assigneeId !== undefined &&
-        parsed.data.assigneeId !== null &&
+        parsed.data.assigneeId &&
         parsed.data.assigneeId !== existing.assigneeId &&
         parsed.data.assigneeId !== req.profile!.id
       ) {
@@ -284,35 +299,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
           projectId: hydrated.projectId,
         });
       }
-
-      // Notify when task is marked done
-      if (
-        parsed.data.status === 'done' &&
-        existing.status !== 'done'
-      ) {
-        const actorName = req.profile!.fullName || req.profile!.email;
-        const recipients = new Set<number>();
-        if (existing.assigneeId && existing.assigneeId !== req.profile!.id) {
-          recipients.add(existing.assigneeId);
-        }
-        if (existing.reporterId && existing.reporterId !== req.profile!.id) {
-          recipients.add(existing.reporterId);
-        }
-        await Promise.all(
-          Array.from(recipients).map((userId) =>
-            createNotification({
-              userId,
-              type: 'task_done',
-              title: `Task completed by ${actorName}`,
-              body: hydrated.title,
-              taskId: hydrated.id,
-              projectId: hydrated.projectId,
-            }),
-          ),
-        );
-      }
-
-      broadcast({ type: 'task:updated', projectId: existing.projectId, task: hydrated });
+      broadcast({ type: 'task:updated', projectId: hydrated.projectId, task: hydrated });
       res.json({ task: hydrated });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update task';
@@ -320,7 +307,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
     }
   });
 
-  app.delete('/api/tasks/:taskId', requireAuth, async (req: AuthRequest, res) => {
+  app.delete('/api/tasks/:taskId', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const taskId = parseId(req.params.taskId);
     if (!taskId) {
       res.status(400).json({ error: 'Invalid task ID' });
@@ -337,7 +324,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      await deleteTaskRecord(taskId);
+      await deleteTaskRecord(taskId, req.profile!.id);
       broadcast({ type: 'task:deleted', projectId: existing.projectId, taskId });
       res.json({ ok: true });
     } catch (error: unknown) {
