@@ -1,29 +1,27 @@
+/**
+ * Express application factory for SM3 Flow API.
+ */
 import express from 'express';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import multer from 'multer';
-import { sql } from 'drizzle-orm';
-import { db, describeDatabaseError } from '../db/index.ts';
-import { ensureDatabaseSchema } from '../db/schemaBootstrap.ts';
+import type { Express } from 'express';
 import {
-  canUserAccessProject,
-  createInvitationRecord,
-  createProjectRecord,
-  deleteInvitationRecord,
-  getDashboardSummary,
-  getOrInitWorkspaceSettings,
-  getProjectById,
   listAllProfiles,
-  listInvitationsRecord,
   listProjectsForUser,
-  listTasksForUser,
+  getProjectById,
+  createProjectRecord,
+  updateProjectRecord,
+  getOrInitWorkspaceSettings,
+  createInvitationRecord,
+  listInvitations,
+  deleteInvitationRecord,
   updateProfileRecord,
+  getDashboardSummary,
   updateWorkspaceSettingsRecord,
 } from '../db/repository.ts';
 import {
   createInvitationSchema,
   createProjectSchema,
-  updateTeamMemberSchema,
+  updateProfileRoleSchema,
+  updateProjectSchema,
   updateWorkspaceSettingsSchema,
 } from '../lib/validations.ts';
 import {
@@ -31,133 +29,55 @@ import {
   requireAdmin,
   requireAuth,
   requireManagerOrAdmin,
+  requireStaff,
+  isClient,
 } from '../middleware/auth.ts';
 import {
   generateExecutiveBrief,
   generateMyFocusPlan,
 } from '../lib/ai.ts';
-import { getPublicSupabaseAuthConfig } from '../lib/supabase-admin.ts';
-import type { RealtimeEvent } from '../types/domain.ts';
-import { logger } from '../lib/logger.ts';
-import {
-  requestId,
-  requestLogger,
-  securityHeaders,
-  type RequestWithId,
-} from '../middleware/security.ts';
-import { registerExtendedRoutes } from './extendedRoutes.ts';
+import { getPublicEnv } from '../lib/env.ts';
+import { securityHeaders, requestId, requestLogger } from '../middleware/security.ts';
+import { registerFinanceRoutes } from './financeRoutes.ts';
+import { registerTaskCoreRoutes } from './taskCoreRoutes.ts';
+import { registerTaskDetailRoutes } from './taskDetailRoutes.ts';
+import { registerProjectMutationRoutes } from './projectMutationRoutes.ts';
 import { registerAdminRoutes } from './adminRoutes.ts';
 import { registerNotificationRoutes } from './notificationRoutes.ts';
-import { registerFinanceRoutes } from './financeRoutes.ts';
-
-const BLOCKED_EXTENSIONS = new Set([
-  '.exe',
-  '.bat',
-  '.cmd',
-  '.sh',
-  '.ps1',
-  '.msi',
-  '.dll',
-  '.html',
-  '.htm',
-  '.svg',
-  '.js',
-  '.mjs',
-]);
+import { registerExtendedRoutes } from './extendedRoutes.ts';
 
 function parseId(raw: string | undefined): number | null {
   if (!raw) return null;
   const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
 }
 
-export function createApiApp(options?: {
-  onBroadcast?: (event: RealtimeEvent) => Promise<void> | void;
-}) {
+export function createApp(): Express {
   const app = express();
-  app.set('trust proxy', 1);
-  app.disable('x-powered-by');
 
   app.use(securityHeaders);
   app.use(requestId);
   app.use(requestLogger);
   app.use(express.json({ limit: '2mb' }));
 
-  const broadcast = (event: RealtimeEvent) => {
-    if (options?.onBroadcast) {
-      void options.onBroadcast(event);
-    }
-  };
-
-  const maxFileBytes = process.env.VERCEL ? 4 * 1024 * 1024 : 10 * 1024 * 1024;
-  const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: maxFileBytes },
-    fileFilter: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase();
-      if (BLOCKED_EXTENSIONS.has(ext)) {
-        cb(new Error('This file type is blocked for security reasons.'));
-        return;
-      }
-      cb(null, true);
-    },
-  });
-
-  app.get('/api/auth/config', (_req, res) => {
-    const { url, anonKey } = getPublicSupabaseAuthConfig();
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      configured: Boolean(url && anonKey),
-      url,
-      anonKey,
-    });
-  });
-
-  app.get('/api/health', async (_req, res) => {
-    try {
-      await ensureDatabaseSchema();
-      await db.execute(sql`SELECT 1`);
-      res.json({
-        ok: true,
-        service: 'sm3-flow',
-        version: '1.0.0',
-        runtime: process.env.VERCEL ? 'vercel' : 'node',
-        realtimeMode: process.env.VERCEL ? 'polling' : 'websocket',
-        timestamp: new Date().toISOString(),
-      });
-    } catch (error: unknown) {
-      const message = describeDatabaseError(error);
-      logger.warn('health_check_failed', { error: message });
-      res.status(503).json({ ok: false, error: message });
-    }
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'sm3-flow' });
   });
 
   app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      const settings = await getOrInitWorkspaceSettings();
-      res.json({
-        profile: req.profile,
-        workspace: settings,
-        realtimeMode: process.env.VERCEL ? 'polling' : 'websocket',
-      });
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to load profile';
-      res.status(500).json({ error: message });
-    }
+    res.json({ profile: req.profile });
   });
 
   app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
     try {
-      const parsed = updateTeamMemberSchema
-        .pick({ fullName: true, department: true })
-        .safeParse(req.body);
-      if (!parsed.success) {
-        res
-          .status(400)
-          .json({ error: parsed.error.issues[0]?.message ?? 'Invalid profile payload' });
-        return;
-      }
-      const updated = await updateProfileRecord(req.profile!.id, parsed.data);
+      const fullName =
+        typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : undefined;
+      const department =
+        typeof req.body?.department === 'string' ? req.body.department.trim() : undefined;
+      const updated = await updateProfileRecord(req.profile!.id, {
+        ...(fullName !== undefined ? { fullName } : {}),
+        ...(department !== undefined ? { department } : {}),
+      });
       res.json({ profile: updated });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update profile';
@@ -165,7 +85,7 @@ export function createApiApp(options?: {
     }
   });
 
-  app.get('/api/dashboard', requireAuth, async (req: AuthRequest, res) => {
+  app.get('/api/dashboard', requireAuth, requireStaff, async (req: AuthRequest, res) => {
     try {
       const summary = await getDashboardSummary(req.profile!);
       res.json(summary);
@@ -175,30 +95,32 @@ export function createApiApp(options?: {
     }
   });
 
-  app.post('/api/ai/executive-brief', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/ai/executive-brief', requireAuth, requireStaff, async (req: AuthRequest, res) => {
     try {
-      const summary = await getDashboardSummary(req.profile!);
-      const brief = await generateExecutiveBrief(summary, req.profile!);
+      const brief = await generateExecutiveBrief(req.profile!);
       res.json({ brief });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to generate executive brief';
+      const message = error instanceof Error ? error.message : 'Failed to generate brief';
       res.status(500).json({ error: message });
     }
   });
 
-  app.post('/api/ai/my-focus', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/ai/my-focus', requireAuth, requireStaff, async (req: AuthRequest, res) => {
     try {
-      const tasks = await listTasksForUser(req.profile!);
-      const focus = await generateMyFocusPlan(tasks, req.profile!);
-      res.json({ focus });
+      const plan = await generateMyFocusPlan(req.profile!);
+      res.json({ plan });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to generate focus plan';
       res.status(500).json({ error: message });
     }
   });
 
-  app.get('/api/team', requireAuth, async (_req: AuthRequest, res) => {
+  app.get('/api/team', requireAuth, async (req: AuthRequest, res) => {
     try {
+      if (isClient(req.profile)) {
+        res.json({ members: [] });
+        return;
+      }
       const members = await listAllProfiles();
       res.json({ members });
     } catch (error: unknown) {
@@ -210,25 +132,17 @@ export function createApiApp(options?: {
   app.patch('/api/team/:userId', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
     const userId = parseId(req.params.userId);
     if (!userId) {
-      res.status(400).json({ error: 'Invalid user ID' });
+      res.status(400).json({ error: 'Invalid user id' });
       return;
     }
-    const parsed = updateTeamMemberSchema.safeParse(req.body);
+    const parsed = updateProfileRoleSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid update payload' });
-      return;
-    }
-    if (userId === req.profile!.id && parsed.data.isActive === false) {
-      res.status(400).json({ error: 'You cannot deactivate your own administrator account.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid payload' });
       return;
     }
     try {
-      const updated = await updateProfileRecord(userId, parsed.data);
-      if (!updated) {
-        res.status(404).json({ error: 'Team member not found' });
-        return;
-      }
-      res.json({ member: updated });
+      const profile = await updateProfileRecord(userId, parsed.data);
+      res.json({ profile });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update team member';
       res.status(500).json({ error: message });
@@ -237,11 +151,8 @@ export function createApiApp(options?: {
 
   app.get('/api/invitations', requireAuth, requireAdmin, async (_req: AuthRequest, res) => {
     try {
-      const [invites, settings] = await Promise.all([
-        listInvitationsRecord(),
-        getOrInitWorkspaceSettings(),
-      ]);
-      res.json({ invitations: invites, settings });
+      const invitations = await listInvitations();
+      res.json({ invitations });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load invitations';
       res.status(500).json({ error: message });
@@ -266,18 +177,28 @@ export function createApiApp(options?: {
   app.delete('/api/invitations/:id', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
     const id = parseId(req.params.id);
     if (!id) {
-      res.status(400).json({ error: 'Invalid invitation ID' });
+      res.status(400).json({ error: 'Invalid invitation id' });
       return;
     }
     try {
-      const removed = await deleteInvitationRecord(id);
-      if (!removed) {
+      const ok = await deleteInvitationRecord(id);
+      if (!ok) {
         res.status(404).json({ error: 'Invitation not found' });
         return;
       }
       res.json({ ok: true });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to revoke invitation';
+      const message = error instanceof Error ? error.message : 'Failed to delete invitation';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.get('/api/workspace-settings', requireAuth, async (_req: AuthRequest, res) => {
+    try {
+      const settings = await getOrInitWorkspaceSettings();
+      res.json({ settings });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to load settings';
       res.status(500).json({ error: message });
     }
   });
@@ -310,7 +231,7 @@ export function createApiApp(options?: {
   app.post('/api/projects', requireAuth, requireManagerOrAdmin, async (req: AuthRequest, res) => {
     const parsed = createProjectSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid project payload' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid project' });
       return;
     }
     try {
@@ -325,15 +246,10 @@ export function createApiApp(options?: {
   app.get('/api/projects/:projectId', requireAuth, async (req: AuthRequest, res) => {
     const projectId = parseId(req.params.projectId);
     if (!projectId) {
-      res.status(400).json({ error: 'Invalid project ID' });
+      res.status(400).json({ error: 'Invalid project id' });
       return;
     }
     try {
-      const allowed = await canUserAccessProject(req.profile!, projectId);
-      if (!allowed) {
-        res.status(403).json({ error: 'Forbidden: You do not have access to this project' });
-        return;
-      }
       const project = await getProjectById(projectId);
       if (!project) {
         res.status(404).json({ error: 'Project not found' });
@@ -346,52 +262,17 @@ export function createApiApp(options?: {
     }
   });
 
-  registerExtendedRoutes(app, {
-    broadcast,
-    upload: upload.single('file'),
-    parseId,
-  });
-
-  registerNotificationRoutes(app);
-  registerAdminRoutes(app);
   registerFinanceRoutes(app, { parseId });
+  registerTaskCoreRoutes(app, { parseId });
+  registerTaskDetailRoutes(app, { parseId });
+  registerProjectMutationRoutes(app, { parseId });
+  registerAdminRoutes(app);
+  registerNotificationRoutes(app);
+  registerExtendedRoutes(app, { parseId });
 
-  app.use(
-    (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-      if (err instanceof multer.MulterError) {
-        const msg =
-          err.code === 'LIMIT_FILE_SIZE'
-            ? `File exceeds maximum size (${process.env.VERCEL ? '4 MB' : '10 MB'}).`
-            : err.message;
-        res.status(400).json({ error: msg });
-        return;
-      }
-      if (err instanceof Error && err.message.includes('file type is blocked')) {
-        res.status(400).json({ error: err.message });
-        return;
-      }
-      next(err);
-    },
-  );
-
-  app.use(
-    (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-      const requestIdHeader = (req as RequestWithId).requestId;
-      const message = err instanceof Error ? err.message : 'Internal server error';
-      logger.error('unhandled_error', {
-        requestId: requestIdHeader,
-        path: req.path,
-        method: req.method,
-        error: message,
-        stack: process.env.NODE_ENV === 'production' ? undefined : (err instanceof Error ? err.stack : undefined),
-      });
-      if (res.headersSent) return;
-      res.status(500).json({
-        error: process.env.NODE_ENV === 'production' ? 'Internal server error' : message,
-        requestId: requestIdHeader,
-      });
-    },
-  );
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
 
   return app;
 }
