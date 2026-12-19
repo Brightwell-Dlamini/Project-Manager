@@ -18,6 +18,7 @@ export {
   updateProjectRecord,
   setProjectMembersRecord,
   deleteProjectRecord,
+  getMembershipRole,
 } from './repoProjects.ts';
 export {
   listTasksForProject,
@@ -71,3 +72,16 @@ export {
   deleteFinancePaymentRecord,
   getInvoiceAgingSummary,
 } from './repoInvoices.ts';
+
+export {
+  listProjectUpdates,
+  createProjectUpdateRecord,
+  listProjectRisks,
+  createProjectRiskRecord,
+  listProjectDecisions,
+  createProjectDecisionRecord,
+  listProjectDocuments,
+  getProjectFinanceStrip,
+  getProjectDeliverySummary,
+  tasksToCsv,
+} from './repoDelivery.ts';
