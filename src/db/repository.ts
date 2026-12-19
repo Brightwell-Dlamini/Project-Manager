@@ -18,6 +18,8 @@ export {
   updateProjectRecord,
   setProjectMembersRecord,
   deleteProjectRecord,
+  addProjectMemberRecord,
+  removeProjectMemberRecord,
 } from './repoProjects.ts';
 export {
   listTasksForProject,
