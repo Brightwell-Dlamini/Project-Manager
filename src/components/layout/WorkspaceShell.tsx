@@ -13,6 +13,7 @@ import { SM3Logo } from '../ui/SM3Logo';
 import { OfflineBanner } from '../pwa/OfflineBanner';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 import { WorkspaceFrame } from './WorkspaceFrame';
+import { ClientPortal } from '../client/ClientPortal';
 
 type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'team' | 'finance';
 
@@ -83,38 +84,39 @@ export function WorkspaceShell() {
     void loadWorkspaceLists();
   }, [loadWorkspaceLists, refreshSignal]);
 
-  const handleRealtimeEvent = useCallback(
-    (event: RealtimeEvent) => {
-      setRefreshSignal((s) => s + 1);
-      const eventTaskId =
-        'taskId' in event ? event.taskId : 'task' in event ? event.task.id : null;
-      if (selectedTaskId && eventTaskId === selectedTaskId) {
+  const handleRealtimeEvent = useCallback((event: RealtimeEvent) => {
+    setRefreshSignal((s) => s + 1);
+    const eventTaskId =
+      'taskId' in event ? event.taskId : 'task' in event ? event.task?.id : undefined;
+    if (event.type === 'task:created' || event.type === 'task:updated') {
+      setIncomingTaskEvent({
+        type: event.type === 'task:created' ? 'created' : 'updated',
+        task: event.task,
+        seq: Date.now(),
+      });
+      if (selectedTaskId && event.task?.id === selectedTaskId) {
         setTaskDrawerTick((t) => t + 1);
       }
-      if (section === 'project_detail' && activeProjectId === event.projectId) {
-        if (event.type === 'task:created') {
-          setIncomingTaskEvent((prev) => ({ type: 'created', task: event.task, seq: (prev?.seq ?? 0) + 1 }));
-        } else if (event.type === 'task:updated') {
-          setIncomingTaskEvent((prev) => ({ type: 'updated', task: event.task, seq: (prev?.seq ?? 0) + 1 }));
-        } else if (event.type === 'task:deleted') {
-          setIncomingTaskEvent((prev) => ({ type: 'deleted', taskId: event.taskId, seq: (prev?.seq ?? 0) + 1 }));
-        } else if (event.type === 'project:updated') {
-          setIncomingTaskEvent((prev) => ({ type: 'project_updated', seq: (prev?.seq ?? 0) + 1 }));
-        }
-      }
-    },
-    [section, activeProjectId, selectedTaskId],
-  );
-
-  const handlePollRefresh = useCallback(() => {
-    setRefreshSignal((s) => s + 1);
-    if (selectedTaskId) setTaskDrawerTick((t) => t + 1);
-    if (section === 'project_detail' && activeProjectId) {
-      setIncomingTaskEvent((prev) => ({ type: 'project_updated', seq: (prev?.seq ?? 0) + 1 }));
+    } else if (event.type === 'task:deleted') {
+      setIncomingTaskEvent({ type: 'deleted', taskId: event.taskId, seq: Date.now() });
+      if (selectedTaskId === event.taskId) setSelectedTaskId(null);
+    } else if (
+      selectedTaskId &&
+      (event.type === 'subtask:changed' ||
+        event.type === 'comment:created' ||
+        event.type === 'comment:deleted' ||
+        event.type === 'attachment:changed') &&
+      event.taskId === selectedTaskId
+    ) {
+      setTaskDrawerTick((t) => t + 1);
     }
-  }, [section, activeProjectId, selectedTaskId]);
+  }, [selectedTaskId]);
 
-  useRealtime(Boolean(profile), realtimeMode, handleRealtimeEvent, handlePollRefresh);
+  useRealtime({
+    enabled: Boolean(profile),
+    mode: realtimeMode,
+    onEvent: handleRealtimeEvent,
+  });
 
   if (loading) {
     return (
@@ -134,9 +136,14 @@ export function WorkspaceShell() {
     );
   }
 
+  if (profile.role === 'client') {
+    return <ClientPortal />;
+  }
+
   const canManageProjects = profile.role === 'admin' || profile.role === 'manager';
   const canAccessFinance =
-    canManageProjects || (profile.department || '').trim().toLowerCase() === 'finance';
+    profile.role !== 'client' &&
+    (canManageProjects || (profile.department || '').trim().toLowerCase() === 'finance');
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
   const openProject = (projectId: number) => {
@@ -147,12 +154,6 @@ export function WorkspaceShell() {
 
   const openCreateProject = () => {
     setEditingProject(null);
-    setProjectFormOpen(true);
-    setMobileMenuOpen(false);
-  };
-
-  const openEditProject = (project: Project) => {
-    setEditingProject(project);
     setProjectFormOpen(true);
   };
 
@@ -165,25 +166,6 @@ export function WorkspaceShell() {
     return activeProject ? activeProject.title : 'Project Workspace';
   })();
 
-  const sidebarContent = (
-    <WorkspaceSidebar
-      section={section}
-      setSection={setSection}
-      setMobileMenuOpen={setMobileMenuOpen}
-      setCommandOpen={setCommandOpen}
-      projects={projects}
-      activeProjectId={activeProjectId}
-      openProject={openProject}
-      openCreateProject={openCreateProject}
-      canManageProjects={canManageProjects}
-      canAccessFinance={canAccessFinance}
-      profile={profile}
-      darkMode={darkMode}
-      setDarkMode={setDarkMode}
-      signOut={signOut}
-    />
-  );
-
   return (
     <WorkspaceFrame
       section={section}
@@ -193,8 +175,11 @@ export function WorkspaceShell() {
       selectedTaskId={selectedTaskId}
       setSelectedTaskId={setSelectedTaskId}
       projects={projects}
+      setProjects={setProjects}
       myTasks={myTasks}
+      setMyTasks={setMyTasks}
       team={team}
+      profile={profile}
       projectFormOpen={projectFormOpen}
       setProjectFormOpen={setProjectFormOpen}
       editingProject={editingProject}
@@ -209,16 +194,27 @@ export function WorkspaceShell() {
       setRefreshSignal={setRefreshSignal}
       taskDrawerTick={taskDrawerTick}
       incomingTaskEvent={incomingTaskEvent}
-      setIncomingTaskEvent={setIncomingTaskEvent}
-      profile={profile}
       canManageProjects={canManageProjects}
       canAccessFinance={canAccessFinance}
       breadcrumbLabel={breadcrumbLabel}
       openProject={openProject}
       openCreateProject={openCreateProject}
-      openEditProject={openEditProject}
+      activeProject={activeProject}
       signOut={signOut}
-      sidebarContent={sidebarContent}
+      sidebarContent={
+        <WorkspaceSidebar
+          section={section}
+          setSection={setSection}
+          projects={projects}
+          activeProjectId={activeProjectId}
+          openProject={openProject}
+          canManageProjects={canManageProjects}
+          canAccessFinance={canAccessFinance}
+          openCreateProject={openCreateProject}
+          profile={profile}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+      }
     />
   );
 }
