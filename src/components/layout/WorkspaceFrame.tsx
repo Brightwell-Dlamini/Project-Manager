@@ -11,7 +11,7 @@ import { ProjectFormModal } from '../projects/ProjectFormModal';
 import { TaskDetailDrawer } from '../tasks/TaskDetailDrawer';
 import { MyTasksView } from '../tasks/MyTasksView';
 import { TeamManagementView } from '../team/TeamManagementView';
-import { FinanceView } from '../finance/FinanceView';
+import { FinancePortal } from '../finance/FinancePortal';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { OfflineBanner } from '../pwa/OfflineBanner';
 import { NotificationBell } from '../ui/NotificationBell';
@@ -154,7 +154,7 @@ export function WorkspaceFrame(props: {
             </ErrorBoundary>
           )}
           {section === 'finance' && canAccessFinance && (
-            <FinanceView currentUser={profile} projects={projects} />
+            <FinancePortal currentUser={profile} projects={projects} />
           )}
           {section === 'finance' && !canAccessFinance && (
             <div className="rounded-2xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#11161F] p-8 text-center text-sm text-slate-600 dark:text-slate-300">
