@@ -21,6 +21,7 @@ import { TaskCalendarView } from '../views/TaskCalendarView';
 import { TaskFormModal } from '../tasks/TaskFormModal';
 import { ProjectMembersModal } from './ProjectMembersModal';
 import { AIPlanModal } from './AIPlanModal';
+import { ProjectCommercialStrip } from './ProjectCommercialStrip';
 
 type ProjectViewTab = 'board' | 'list' | 'calendar';
 
@@ -86,7 +87,6 @@ export function ProjectWorkspace({
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  // Idempotent reconciliation of real-time WebSocket events
   useEffect(() => {
     if (!incomingTaskEvent) return;
     if (incomingTaskEvent.type === 'created' && incomingTaskEvent.task) {
@@ -222,7 +222,6 @@ export function ProjectWorkspace({
 
   return (
     <div className="space-y-5">
-      {/* Project Header & Live Pipeline Strip */}
       <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
@@ -305,7 +304,8 @@ export function ProjectWorkspace({
 
         <PipelineDistributionBar counts={pipelineCounts} compact />
 
-        {/* View Switcher & Board/Calendar Cross-Filters */}
+        <ProjectCommercialStrip project={project} />
+
         <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80">
@@ -417,7 +417,6 @@ export function ProjectWorkspace({
         </div>
       )}
 
-      {/* Active View */}
       {viewTab === 'board' && (
         <KanbanBoard
           tasks={filteredTasks}
