@@ -1,18 +1,15 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Profile, Project } from '../../types/domain';
-import { FinanceViewBody } from './FinanceViewBody';
 
-type FinanceTab = 'expenses' | 'clients' | 'documents' | 'payments' | 'aging';
+// NOTE: Full finance UI is loaded via FinanceViewBody when available.
+// This entry keeps the module graph stable for the portal shell.
+export { FinanceViewBody as FinanceView } from './FinanceViewBody';
 
-/**
- * Finance desk with portal-mode support (hideTabs / initial filters).
- */
-export function FinanceView(props: {
+export type FinanceViewProps = {
   currentUser: Profile;
   projects: Project[];
   hideTabs?: boolean;
-  initialTab?: FinanceTab;
+  initialTab?: 'expenses' | 'clients' | 'documents' | 'payments' | 'aging';
   initialDocType?: 'all' | 'quote' | 'order' | 'invoice';
   sectionKey?: string;
-}) {
-  return <FinanceViewBody {...props} />;
-}
+};
