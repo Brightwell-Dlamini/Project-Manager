@@ -9,6 +9,7 @@ import {
   Sparkles,
   Users,
   X,
+  ClipboardList,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
@@ -22,8 +23,9 @@ import { TaskFormModal } from '../tasks/TaskFormModal';
 import { ProjectMembersModal } from './ProjectMembersModal';
 import { AIPlanModal } from './AIPlanModal';
 import { ProjectCommercialStrip } from './ProjectCommercialStrip';
+import { ProjectDeliveryPanel } from './ProjectDeliveryPanel';
 
-type ProjectViewTab = 'board' | 'list' | 'calendar';
+type ProjectViewTab = 'board' | 'list' | 'calendar' | 'delivery';
 
 export function ProjectWorkspace({
   projectId,
@@ -348,6 +350,19 @@ export function ProjectWorkspace({
                 <CalendarDays className="h-3.5 w-3.5" />
                 Calendar
               </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('delivery')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
+                  viewTab === 'delivery'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+                )}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                Delivery
+              </button>
             </div>
 
             <span className="lg:hidden font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -355,7 +370,7 @@ export function ProjectWorkspace({
             </span>
           </div>
 
-          {viewTab !== 'list' && (
+          {viewTab !== 'list' && viewTab !== 'delivery' && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 sm:w-48">
                 <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -452,6 +467,14 @@ export function ProjectWorkspace({
             setCreateDueDate(dateStr);
             setCreateOpen(true);
           }}
+        />
+      )}
+
+      {viewTab === 'delivery' && (
+        <ProjectDeliveryPanel
+          projectId={project.id}
+          currentUser={currentUser}
+          team={team}
         />
       )}
 
