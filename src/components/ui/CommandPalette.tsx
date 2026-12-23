@@ -11,6 +11,7 @@ import {
   Sun,
   Users,
   Wallet,
+  MessageSquare,
 } from 'lucide-react';
 import { cn, PRIORITY_META } from '../../lib/utils';
 import type { Profile, Project, TaskItem } from '../../types/domain';
@@ -48,7 +49,7 @@ export function CommandPalette({
   canManageProjects: boolean;
   darkMode: boolean;
   onToggleTheme: () => void;
-  onNavigate: (section: 'overview' | 'projects' | 'my_tasks' | 'team' | 'finance') => void;
+  onNavigate: (section: 'overview' | 'projects' | 'my_tasks' | 'messages' | 'team' | 'finance') => void;
   onOpenProject: (projectId: number) => void;
   onOpenTask: (projectId: number, taskId: number) => void;
   onCreateProject: () => void;
@@ -90,6 +91,14 @@ export function CommandPalette({
         subtitle: 'Personal queue across all projects',
         icon: CheckSquare,
         onSelect: () => onNavigate('my_tasks'),
+      },
+      {
+        id: 'nav-messages',
+        group: 'Actions',
+        title: 'Messages',
+        subtitle: 'Direct messages with teammates',
+        icon: MessageSquare,
+        onSelect: () => onNavigate('messages'),
       },
       {
         id: 'nav-team',
