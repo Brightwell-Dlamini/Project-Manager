@@ -39,49 +39,57 @@ export function TaskDetailDrawer({
   const [bundle, setBundle] = useState<TaskBundle | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [editingDescription, setEditingDescription] = useState(false);
   const [tagsInput, setTagsInput] = useState('');
-
   const [breakdown, setBreakdown] = useState<AITaskBreakdown | null>(null);
   const [breakingDown, setBreakingDown] = useState(false);
   const [applyingBreakdown, setApplyingBreakdown] = useState(false);
-
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
-
   const [commentBody, setCommentBody] = useState('');
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionedIds, setMentionedIds] = useState<number[]>([]);
   const [postingComment, setPostingComment] = useState(false);
-
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [siblingTasks, setSiblingTasks] = useState<TaskItem[]>([]);
+  const [isWatching, setIsWatching] = useState(false);
+  const [watcherCount, setWatcherCount] = useState(0);
+  const [watchingBusy, setWatchingBusy] = useState(false);
 
-  const loadTaskBundle = useCallback(async (id: number) => {
-    try {
-      setError(null);
-      const data = await apiFetch<TaskBundle>(`/api/tasks/${id}`);
-      setBundle(data);
-      setTitle(data.task.title);
-      setDescription(data.task.description ?? '');
-      setTagsInput((data.task.tags ?? []).join(', '));
+  const loadTaskBundle = useCallback(
+    async (id: number) => {
       try {
-        const proj = await apiFetch<{ tasks: TaskItem[] }>(
-          `/api/projects/${data.task.projectId}/tasks`,
-        );
-        setSiblingTasks(proj.tasks ?? []);
-      } catch {
-        setSiblingTasks([]);
+        setError(null);
+        const data = await apiFetch<TaskBundle>(`/api/tasks/${id}`);
+        setBundle(data);
+        setTitle(data.task.title);
+        setDescription(data.task.description ?? '');
+        setTagsInput((data.task.tags ?? []).join(', '));
+        try {
+          const proj = await apiFetch<{ tasks: TaskItem[] }>(`/api/projects/${data.task.projectId}/tasks`);
+          setSiblingTasks(proj.tasks ?? []);
+        } catch {
+          setSiblingTasks([]);
+        }
+        try {
+          const w = await apiFetch<{ watchers: { userId: number }[] }>(`/api/tasks/${id}/watchers`);
+          const list = w.watchers ?? [];
+          setWatcherCount(list.length);
+          setIsWatching(list.some((x) => x.userId === currentUser.id));
+        } catch {
+          setWatcherCount(0);
+          setIsWatching(false);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load task');
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load task');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [currentUser.id],
+  );
 
   useEffect(() => {
     if (!taskId) {
@@ -145,10 +153,7 @@ export function TaskDetailDrawer({
     setBreakingDown(true);
     setError(null);
     try {
-      const res = await apiFetch<{ breakdown: AITaskBreakdown }>(
-        `/api/tasks/${bundle.task.id}/ai-breakdown`,
-        { method: 'POST' },
-      );
+      const res = await apiFetch<{ breakdown: AITaskBreakdown }>(`/api/tasks/${bundle.task.id}/ai-breakdown`, { method: 'POST' });
       setBreakdown(res.breakdown);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate task breakdown');
@@ -169,13 +174,10 @@ export function TaskDetailDrawer({
       if (mode === 'all' || mode === 'subtasks') {
         for (const subTitle of breakdown.subtasks) {
           if (!subTitle.trim()) continue;
-          const res = await apiFetch<{ subtasks: Subtask[] }>(
-            `/api/tasks/${bundle.task.id}/subtasks`,
-            {
-              method: 'POST',
-              body: JSON.stringify({ title: subTitle.trim() }),
-            },
-          );
+          const res = await apiFetch<{ subtasks: Subtask[] }>(`/api/tasks/${bundle.task.id}/subtasks`, {
+            method: 'POST',
+            body: JSON.stringify({ title: subTitle.trim() }),
+          });
           setBundle((prev) => (prev ? { ...prev, subtasks: res.subtasks } : prev));
         }
       }
@@ -201,11 +203,7 @@ export function TaskDetailDrawer({
 
   const handleSaveTags = async () => {
     if (!bundle) return;
-    const nextTags = tagsInput
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .slice(0, 12);
+    const nextTags = tagsInput.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12);
     await patchTask({ tags: nextTags });
   };
 
@@ -213,13 +211,10 @@ export function TaskDetailDrawer({
     e.preventDefault();
     if (!bundle || !newSubtaskTitle.trim()) return;
     try {
-      const res = await apiFetch<{ subtasks: Subtask[] }>(
-        `/api/tasks/${bundle.task.id}/subtasks`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ title: newSubtaskTitle.trim() }),
-        },
-      );
+      const res = await apiFetch<{ subtasks: Subtask[] }>(`/api/tasks/${bundle.task.id}/subtasks`, {
+        method: 'POST',
+        body: JSON.stringify({ title: newSubtaskTitle.trim() }),
+      });
       setNewSubtaskTitle('');
       setBundle((prev) => (prev ? { ...prev, subtasks: res.subtasks } : prev));
     } catch (err) {
@@ -243,9 +238,7 @@ export function TaskDetailDrawer({
   const handleDeleteSubtask = async (subId: number) => {
     if (!bundle) return;
     try {
-      const res = await apiFetch<{ subtasks: Subtask[] }>(`/api/subtasks/${subId}`, {
-        method: 'DELETE',
-      });
+      const res = await apiFetch<{ subtasks: Subtask[] }>(`/api/subtasks/${subId}`, { method: 'DELETE' });
       setBundle((prev) => (prev ? { ...prev, subtasks: res.subtasks } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete subtask');
@@ -255,17 +248,12 @@ export function TaskDetailDrawer({
   const handleCommentChange = (val: string) => {
     setCommentBody(val);
     const match = val.match(/(?:^|\s)@([^\s@]*)$/);
-    if (match) {
-      setMentionQuery(match[1]);
-    } else {
-      setMentionQuery(null);
-    }
+    setMentionQuery(match ? match[1] : null);
   };
 
   const insertMention = (member: Profile) => {
     const label = member.fullName || member.email.split('@')[0];
-    const replaced = commentBody.replace(/@([^\s@]*)$/, `@${label} `);
-    setCommentBody(replaced);
+    setCommentBody(commentBody.replace(/@([^\s@]*)$/, `@${label} `));
     setMentionQuery(null);
     setMentionedIds((prev) => (prev.includes(member.id) ? prev : [...prev, member.id]));
   };
@@ -275,22 +263,14 @@ export function TaskDetailDrawer({
     if (!bundle || !commentBody.trim()) return;
     setPostingComment(true);
     try {
-      const res = await apiFetch<{ comment: TaskComment }>(
-        `/api/tasks/${bundle.task.id}/comments`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            body: commentBody.trim(),
-            mentionedUserIds: mentionedIds,
-          }),
-        },
-      );
+      const res = await apiFetch<{ comment: TaskComment }>(`/api/tasks/${bundle.task.id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ body: commentBody.trim(), mentionedUserIds: mentionedIds }),
+      });
       setCommentBody('');
       setMentionedIds([]);
       setMentionQuery(null);
-      setBundle((prev) =>
-        prev ? { ...prev, comments: [...prev.comments, res.comment] } : prev,
-      );
+      setBundle((prev) => (prev ? { ...prev, comments: [...prev.comments, res.comment] } : prev));
       await loadTaskBundle(bundle.task.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to post comment');
@@ -303,11 +283,7 @@ export function TaskDetailDrawer({
     if (!bundle) return;
     try {
       await apiFetch(`/api/comments/${commentId}`, { method: 'DELETE' });
-      setBundle((prev) =>
-        prev
-          ? { ...prev, comments: prev.comments.filter((c) => c.id !== commentId) }
-          : prev,
-      );
+      setBundle((prev) => (prev ? { ...prev, comments: prev.comments.filter((c) => c.id !== commentId) } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete comment');
     }
@@ -321,16 +297,11 @@ export function TaskDetailDrawer({
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await apiFetch<{ attachment: TaskAttachment }>(
-        `/api/tasks/${bundle.task.id}/attachments`,
-        {
-          method: 'POST',
-          body: formData,
-        },
-      );
-      setBundle((prev) =>
-        prev ? { ...prev, attachments: [res.attachment, ...prev.attachments] } : prev,
-      );
+      const res = await apiFetch<{ attachment: TaskAttachment }>(`/api/tasks/${bundle.task.id}/attachments`, {
+        method: 'POST',
+        body: formData,
+      });
+      setBundle((prev) => (prev ? { ...prev, attachments: [res.attachment, ...prev.attachments] } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload file');
     } finally {
@@ -344,12 +315,7 @@ export function TaskDetailDrawer({
     try {
       await apiFetch(`/api/attachments/${attachmentId}`, { method: 'DELETE' });
       setBundle((prev) =>
-        prev
-          ? {
-              ...prev,
-              attachments: prev.attachments.filter((a) => a.id !== attachmentId),
-            }
-          : prev,
+        prev ? { ...prev, attachments: prev.attachments.filter((a) => a.id !== attachmentId) } : prev,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete attachment');
@@ -367,13 +333,30 @@ export function TaskDetailDrawer({
     }
   };
 
+  const handleToggleWatch = async () => {
+    if (!bundle) return;
+    setWatchingBusy(true);
+    try {
+      if (isWatching) {
+        await apiFetch(`/api/tasks/${bundle.task.id}/watchers/me`, { method: 'DELETE' });
+        setIsWatching(false);
+        setWatcherCount((c) => Math.max(0, c - 1));
+      } else {
+        await apiFetch(`/api/tasks/${bundle.task.id}/watchers`, { method: 'POST' });
+        setIsWatching(true);
+        setWatcherCount((c) => c + 1);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update watch');
+    } finally {
+      setWatchingBusy(false);
+    }
+  };
+
   const task = bundle?.task;
   const canDeleteTask =
     task &&
-    (currentUser.role === 'admin' ||
-      currentUser.role === 'manager' ||
-      task.reporterId === currentUser.id);
-
+    (currentUser.role === 'admin' || currentUser.role === 'manager' || task.reporterId === currentUser.id);
   const totalSubtasks = bundle?.subtasks.length ?? 0;
   const completedSubtasks = bundle?.subtasks.filter((s) => s.isCompleted).length ?? 0;
   const subtaskPct = totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0;
@@ -430,6 +413,10 @@ export function TaskDetailDrawer({
       handleDeleteTask={handleDeleteTask}
       patchTask={patchTask}
       siblingTasks={siblingTasks}
+      isWatching={isWatching}
+      watcherCount={watcherCount}
+      watchingBusy={watchingBusy}
+      onToggleWatch={() => void handleToggleWatch()}
     />
   );
 }
