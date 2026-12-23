@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, MessageSquare, Search, Send } from 'lucide-react';
+import { Check, CheckCheck, Loader2, MessageSquare, Search, Send } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { cn, formatDateTime } from '../../lib/utils';
 import type { Profile } from '../../types/domain';
@@ -26,9 +26,11 @@ type DmMessage = {
 export function MessagesView({
   currentUser,
   team,
+  onUnreadChange,
 }: {
   currentUser: Profile;
   team: Profile[];
+  onUnreadChange?: (count: number) => void;
 }) {
   const [conversations, setConversations] = useState<DmConversation[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -44,38 +46,54 @@ export function MessagesView({
   const loadConversations = useCallback(async () => {
     try {
       setError(null);
-      const res = await apiFetch<{ conversations: DmConversation[] }>('/api/dm/conversations');
-      setConversations(res.conversations ?? []);
+      const res = await apiFetch<{ conversations: DmConversation[]; unreadTotal?: number }>(
+        '/api/dm/conversations',
+      );
+      const list = res.conversations ?? [];
+      setConversations(list);
+      const total =
+        typeof res.unreadTotal === 'number'
+          ? res.unreadTotal
+          : list.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+      onUnreadChange?.(total);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load messages');
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [onUnreadChange]);
 
   useEffect(() => {
     void loadConversations();
-    const t = window.setInterval(() => void loadConversations(), 20000);
+    const t = window.setInterval(() => void loadConversations(), 15000);
     return () => window.clearInterval(t);
   }, [loadConversations]);
 
-  const loadThread = useCallback(async (conversationId: number) => {
-    setLoadingThread(true);
-    try {
-      setError(null);
-      const res = await apiFetch<{ messages: DmMessage[] }>(
-        `/api/dm/conversations/${conversationId}/messages`,
-      );
-      setMessages(res.messages ?? []);
-      setConversations((prev) =>
-        prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c)),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load thread');
-    } finally {
-      setLoadingThread(false);
-    }
-  }, []);
+  const loadThread = useCallback(
+    async (conversationId: number) => {
+      setLoadingThread(true);
+      try {
+        setError(null);
+        const res = await apiFetch<{ messages: DmMessage[] }>(
+          `/api/dm/conversations/${conversationId}/messages`,
+        );
+        setMessages(res.messages ?? []);
+        setConversations((prev) => {
+          const next = prev.map((c) =>
+            c.id === conversationId ? { ...c, unreadCount: 0 } : c,
+          );
+          const total = next.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+          onUnreadChange?.(total);
+          return next;
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load thread');
+      } finally {
+        setLoadingThread(false);
+      }
+    },
+    [onUnreadChange],
+  );
 
   useEffect(() => {
     if (activeId == null) {
@@ -83,7 +101,7 @@ export function MessagesView({
       return;
     }
     void loadThread(activeId);
-    const t = window.setInterval(() => void loadThread(activeId), 8000);
+    const t = window.setInterval(() => void loadThread(activeId), 6000);
     return () => window.clearInterval(t);
   }, [activeId, loadThread]);
 
@@ -145,7 +163,6 @@ export function MessagesView({
 
   return (
     <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden min-h-[560px] flex flex-col lg:flex-row">
-      {/* Conversation list */}
       <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-stone-200/80 dark:border-slate-800 flex flex-col max-h-[40vh] lg:max-h-none">
         <div className="px-4 py-3 border-b border-stone-200/80 dark:border-slate-800">
           <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -208,7 +225,14 @@ export function MessagesView({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <span
+                            className={cn(
+                              'text-xs truncate',
+                              c.unreadCount > 0
+                                ? 'font-bold text-slate-900 dark:text-slate-50'
+                                : 'font-semibold text-slate-900 dark:text-slate-100',
+                            )}
+                          >
                             {c.otherUser.fullName || c.otherUser.email}
                           </span>
                           {c.unreadCount > 0 && (
@@ -217,7 +241,14 @@ export function MessagesView({
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        <p
+                          className={cn(
+                            'text-[11px] truncate',
+                            c.unreadCount > 0
+                              ? 'text-slate-700 dark:text-slate-200 font-medium'
+                              : 'text-slate-500 dark:text-slate-400',
+                          )}
+                        >
                           {c.lastBody || 'No messages yet'}
                         </p>
                       </div>
@@ -230,7 +261,6 @@ export function MessagesView({
         </div>
       </div>
 
-      {/* Thread */}
       <div className="flex-1 flex flex-col min-h-[320px]">
         {!active ? (
           <div className="flex-1 flex items-center justify-center p-8 text-center">
@@ -286,14 +316,20 @@ export function MessagesView({
                         )}
                       >
                         <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                        <p
+                        <div
                           className={cn(
-                            'mt-1 text-[10px] font-mono tabular-nums',
+                            'mt-1 flex items-center gap-1 justify-end text-[10px] font-mono tabular-nums',
                             mine ? 'text-white/70' : 'text-slate-400',
                           )}
                         >
-                          {formatDateTime(m.createdAt)}
-                        </p>
+                          <span>{formatDateTime(m.createdAt)}</span>
+                          {mine &&
+                            (m.isRead ? (
+                              <CheckCheck className="h-3 w-3 text-emerald-300" aria-label="Read" />
+                            ) : (
+                              <Check className="h-3 w-3 text-white/60" aria-label="Sent" />
+                            ))}
+                        </div>
                       </div>
                     </div>
                   );
