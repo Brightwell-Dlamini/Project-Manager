@@ -10,8 +10,10 @@ import {
   Users,
   X,
   ClipboardList,
+  Download,
+  BarChart3,
 } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
+import { apiDownload, apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
 import type { Profile, Project, TaskItem, TaskPriority, TaskStatus } from '../../types/domain';
 import { Avatar, Button, Input, Select } from '../ui/Primitives';
@@ -24,8 +26,9 @@ import { ProjectMembersModal } from './ProjectMembersModal';
 import { AIPlanModal } from './AIPlanModal';
 import { ProjectCommercialStrip } from './ProjectCommercialStrip';
 import { ProjectDeliveryPanel } from './ProjectDeliveryPanel';
+import { ProjectReportsPanel } from './ProjectReportsPanel';
 
-type ProjectViewTab = 'board' | 'list' | 'calendar' | 'delivery';
+type ProjectViewTab = 'board' | 'list' | 'calendar' | 'delivery' | 'reports';
 
 export function ProjectWorkspace({
   projectId,
@@ -220,7 +223,18 @@ export function ProjectWorkspace({
   if (!project) return null;
 
   const canManage = currentUser.role === 'admin' || currentUser.role === 'manager';
+  const canExport = currentUser.role !== 'client';
   const statusMeta = PROJECT_STATUS_META[project.status];
+
+  const handleExportTasksCsv = async () => {
+    try {
+      setError(null);
+      const safe = project.title.replace(/[^\w\-]+/g, '-').slice(0, 40) || `project-${project.id}`;
+      await apiDownload(`/api/projects/${project.id}/tasks.csv`, `${safe}-tasks.csv`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -234,9 +248,7 @@ export function ProjectWorkspace({
                   {project.title}
                 </h2>
                 {project.isArchived && (
-                  <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                    Archived
-                  </span>
+                  <span className="text-xs font-medium text-amber-700 dark:text-amber-400">Archived</span>
                 )}
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -284,6 +296,13 @@ export function ProjectWorkspace({
               </>
             )}
 
+            {canExport && (
+              <Button size="sm" variant="secondary" onClick={() => void handleExportTasksCsv()}>
+                <Download className="h-3.5 w-3.5" />
+                Export
+              </Button>
+            )}
+
             <Button
               size="sm"
               onClick={() => {
@@ -310,58 +329,21 @@ export function ProjectWorkspace({
 
         <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80">
-              <button
-                type="button"
-                onClick={() => setViewTab('board')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                  viewTab === 'board'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-                )}
-              >
-                <Kanban className="h-3.5 w-3.5" />
-                Board
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80 overflow-x-auto">
+              <button type="button" onClick={() => setViewTab('board')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'board' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
+                <Kanban className="h-3.5 w-3.5" /> Board
               </button>
-              <button
-                type="button"
-                onClick={() => setViewTab('list')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                  viewTab === 'list'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-                )}
-              >
-                <List className="h-3.5 w-3.5" />
-                List
+              <button type="button" onClick={() => setViewTab('list')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'list' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
+                <List className="h-3.5 w-3.5" /> List
               </button>
-              <button
-                type="button"
-                onClick={() => setViewTab('calendar')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                  viewTab === 'calendar'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-                )}
-              >
-                <CalendarDays className="h-3.5 w-3.5" />
-                Calendar
+              <button type="button" onClick={() => setViewTab('calendar')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'calendar' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
+                <CalendarDays className="h-3.5 w-3.5" /> Calendar
               </button>
-              <button
-                type="button"
-                onClick={() => setViewTab('delivery')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer',
-                  viewTab === 'delivery'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-                )}
-              >
-                <ClipboardList className="h-3.5 w-3.5" />
-                Delivery
+              <button type="button" onClick={() => setViewTab('delivery')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'delivery' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
+                <ClipboardList className="h-3.5 w-3.5" /> Delivery
+              </button>
+              <button type="button" onClick={() => setViewTab('reports')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'reports' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
+                <BarChart3 className="h-3.5 w-3.5" /> Reports
               </button>
             </div>
 
@@ -370,7 +352,7 @@ export function ProjectWorkspace({
             </span>
           </div>
 
-          {viewTab !== 'list' && viewTab !== 'delivery' && (
+          {viewTab !== 'list' && viewTab !== 'delivery' && viewTab !== 'reports' && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 sm:w-48">
                 <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -381,26 +363,14 @@ export function ProjectWorkspace({
                   className="pl-8 min-h-[36px] sm:min-h-[34px] text-xs"
                 />
               </div>
-              <Select
-                value={assigneeFilter}
-                onChange={(e) => setAssigneeFilter(e.target.value)}
-                className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1"
-              >
+              <Select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1">
                 <option value="all">All Assignees</option>
                 <option value="unassigned">Unassigned</option>
-                {team
-                  .filter((m) => m.isActive)
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.fullName || m.email}
-                    </option>
-                  ))}
+                {team.filter((m) => m.isActive).map((m) => (
+                  <option key={m.id} value={m.id}>{m.fullName || m.email}</option>
+                ))}
               </Select>
-              <Select
-                value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value)}
-                className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1"
-              >
+              <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1">
                 <option value="all">All Priorities</option>
                 <option value="urgent">Urgent</option>
                 <option value="high">High</option>
@@ -436,9 +406,7 @@ export function ProjectWorkspace({
         <KanbanBoard
           tasks={filteredTasks}
           onMoveTask={handleMoveTask}
-          onToggleDone={(task) =>
-            void handleStatusChange(task.id, task.status === 'done' ? 'todo' : 'done')
-          }
+          onToggleDone={(task) => void handleStatusChange(task.id, task.status === 'done' ? 'todo' : 'done')}
           onSelectTask={onSelectTask}
           onQuickAdd={(status) => {
             setCreateStatus(status);
@@ -471,10 +439,15 @@ export function ProjectWorkspace({
       )}
 
       {viewTab === 'delivery' && (
-        <ProjectDeliveryPanel
+        <ProjectDeliveryPanel projectId={project.id} currentUser={currentUser} team={team} />
+      )}
+
+      {viewTab === 'reports' && (
+        <ProjectReportsPanel
           projectId={project.id}
-          currentUser={currentUser}
-          team={team}
+          projectTitle={project.title}
+          tasks={tasks}
+          canExport={canExport}
         />
       )}
 
@@ -510,7 +483,6 @@ export function ProjectWorkspace({
             const existingIds = new Set(prev.map((t) => t.id));
             return [...prev, ...created.filter((t) => !existingIds.has(t.id))];
           });
-          onProjectUpdated();
         }}
       />
     </div>
