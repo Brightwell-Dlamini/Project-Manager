@@ -15,9 +15,10 @@ import { FinancePortal } from '../finance/FinancePortal';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { OfflineBanner } from '../pwa/OfflineBanner';
 import { NotificationBell } from '../ui/NotificationBell';
+import { MessagesView } from '../messages/MessagesView';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 
-type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'team' | 'finance';
+type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'messages' | 'team' | 'finance';
 
 export function WorkspaceFrame(props: {
   section: NavSection;
@@ -48,16 +49,17 @@ export function WorkspaceFrame(props: {
     taskId?: number;
     seq: number;
   } | null;
-  setIncomingTaskEvent: (v: any) => void;
+  setIncomingTaskEvent?: (v: any) => void;
   profile: Profile;
   canManageProjects: boolean;
   canAccessFinance: boolean;
   breadcrumbLabel: string;
   openProject: (id: number) => void;
   openCreateProject: () => void;
-  openEditProject: (p: Project) => void;
+  openEditProject?: (p: Project) => void;
   signOut: () => void | Promise<void>;
   sidebarContent: React.ReactNode;
+  onDmUnreadChange?: (count: number) => void;
 }) {
   const {
     section, setSection, activeProjectId, setActiveProjectId,
@@ -65,10 +67,17 @@ export function WorkspaceFrame(props: {
     projectFormOpen, setProjectFormOpen, editingProject, setEditingProject,
     mobileMenuOpen, setMobileMenuOpen, commandOpen, setCommandOpen,
     darkMode, setDarkMode, refreshSignal, setRefreshSignal, taskDrawerTick,
-    setIncomingTaskEvent, profile, canManageProjects,
+    profile, canManageProjects,
     canAccessFinance, breadcrumbLabel, openProject, openCreateProject,
-    openEditProject, sidebarContent, incomingTaskEvent,
+    sidebarContent, incomingTaskEvent, onDmUnreadChange,
   } = props;
+
+  const openEditProject = props.openEditProject ?? ((p: Project) => {
+    setEditingProject(p);
+    setProjectFormOpen(true);
+  });
+
+  const setIncomingTaskEvent = props.setIncomingTaskEvent ?? (() => {});
 
   const closeProjectForm = () => {
     setProjectFormOpen(false);
@@ -99,7 +108,10 @@ export function WorkspaceFrame(props: {
             <span className="font-display text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{breadcrumbLabel}</span>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <NotificationBell onOpenTask={(projId, taskId) => { setActiveProjectId(projId); setSection('project_detail'); setSelectedTaskId(taskId); }} />
+            <NotificationBell
+              onOpenTask={(projId, taskId) => { setActiveProjectId(projId); setSection('project_detail'); setSelectedTaskId(taskId); }}
+              onOpenMessages={() => setSection('messages')}
+            />
             <button type="button" onClick={() => setCommandOpen(true)} aria-label="Quick command search" className="min-h-[40px] sm:min-h-[34px] px-2.5 inline-flex items-center gap-2 rounded-lg border border-stone-200/90 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-900/80 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
               <Search className="h-3.5 w-3.5 text-[#C59436]" /><span className="hidden md:inline">Search</span><kbd className="hidden md:inline font-mono text-[10px] text-slate-400">⌘K</kbd>
             </button>
@@ -153,6 +165,15 @@ export function WorkspaceFrame(props: {
             />
             </ErrorBoundary>
           )}
+          {section === 'messages' && (
+            <ErrorBoundary fallbackTitle="Messages failed to render">
+              <MessagesView
+                currentUser={profile}
+                team={team}
+                onUnreadChange={onDmUnreadChange}
+              />
+            </ErrorBoundary>
+          )}
           {section === 'finance' && canAccessFinance && (
             <FinancePortal currentUser={profile} projects={projects} />
           )}
@@ -184,11 +205,11 @@ export function WorkspaceFrame(props: {
           onTaskDeleted={(deletedId) => {
             setSelectedTaskId(null);
             setRefreshSignal((s) => s + 1);
-            setIncomingTaskEvent((prev: any) => ({
+            setIncomingTaskEvent({
               type: 'deleted',
               taskId: deletedId,
-              seq: (prev?.seq ?? 0) + 1,
-            }));
+              seq: Date.now(),
+            });
           }}
           realtimeTick={taskDrawerTick}
         />
@@ -204,7 +225,7 @@ export function WorkspaceFrame(props: {
         canAccessFinance={canAccessFinance}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
-        onNavigate={(s) => setSection(s)}
+        onNavigate={(s) => setSection(s as NavSection)}
         onOpenProject={openProject}
         onOpenTask={(projId, taskId) => {
           setActiveProjectId(projId);
