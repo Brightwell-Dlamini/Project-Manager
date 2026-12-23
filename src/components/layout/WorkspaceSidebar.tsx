@@ -10,6 +10,7 @@ import {
   Wallet,
   X,
   CheckSquare,
+  MessageSquare,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { Profile, Project } from '../../types/domain';
@@ -17,7 +18,7 @@ import { Avatar } from '../ui/Primitives';
 import { SM3Logo } from '../ui/SM3Logo';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
-type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'team' | 'finance';
+type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'messages' | 'team' | 'finance';
 
 export function WorkspaceSidebar({
   section,
@@ -59,6 +60,7 @@ export function WorkspaceSidebar({
     { id: 'overview', label: 'Overview', shortLabel: 'Home', icon: LayoutDashboard },
     { id: 'projects', label: 'Projects', shortLabel: 'Projects', icon: FolderKanban },
     { id: 'my_tasks', label: 'My Tasks', shortLabel: 'Tasks', icon: CheckSquare },
+    { id: 'messages', label: 'Messages', shortLabel: 'DMs', icon: MessageSquare },
     { id: 'team', label: 'Team & Access', shortLabel: 'Team', icon: Users },
     ...(canAccessFinance
       ? ([{ id: 'finance' as const, label: 'Finance', shortLabel: 'Finance', icon: Wallet }] as const)
