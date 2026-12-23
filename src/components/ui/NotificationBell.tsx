@@ -5,6 +5,7 @@ import { cn, formatDateTime } from '../../lib/utils';
 
 type Note = {
   id: number;
+  type?: string;
   title: string;
   body: string;
   taskId: number | null;
@@ -15,8 +16,10 @@ type Note = {
 
 export function NotificationBell({
   onOpenTask,
+  onOpenMessages,
 }: {
   onOpenTask?: (projectId: number, taskId: number) => void;
+  onOpenMessages?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Note[]>([]);
@@ -36,7 +39,7 @@ export function NotificationBell({
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => void load(), 60000);
+    const t = window.setInterval(() => void load(), 45000);
     return () => window.clearInterval(t);
   }, [load]);
 
@@ -50,7 +53,9 @@ export function NotificationBell({
       await apiFetch(`/api/notifications/${n.id}/read`, { method: 'POST' });
     }
     setOpen(false);
-    if (n.taskId && n.projectId && onOpenTask) {
+    if (n.type === 'dm' && onOpenMessages) {
+      onOpenMessages();
+    } else if (n.taskId && n.projectId && onOpenTask) {
       onOpenTask(n.projectId, n.taskId);
     }
     await load();
@@ -98,7 +103,7 @@ export function NotificationBell({
             <div className="max-h-80 overflow-y-auto">
               {items.length === 0 ? (
                 <p className="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">
-                  No notifications yet. You will be notified when tasks are assigned to you.
+                  No notifications yet. Task assignments and direct messages will appear here.
                 </p>
               ) : (
                 items.map((n) => (
@@ -111,8 +116,15 @@ export function NotificationBell({
                       !n.isRead && 'bg-[#C59436]/5',
                     )}
                   >
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {n.title}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {n.title}
+                      </div>
+                      {n.type === 'dm' && (
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-[#9E721F] dark:text-[#E0B153]">
+                          DM
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
                       {n.body}
