@@ -195,13 +195,13 @@ export function FinanceDashboard({
           />
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => onOpenTab('quotes")}>
+          <Button size="sm" onClick={() => onOpenTab('quotes')}>
             <FileText className="h-3.5 w-3.5" /> New quote
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => onOpenTab('expenses")}>
+          <Button size="sm" variant="secondary" onClick={() => onOpenTab('expenses')}>
             <Wallet className="h-3.5 w-3.5" /> Submit expense
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => onOpenTab('payments")}>
+          <Button size="sm" variant="secondary" onClick={() => onOpenTab('payments')}>
             <Receipt className="h-3.5 w-3.5" /> Record payment
           </Button>
         </div>
