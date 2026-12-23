@@ -2,15 +2,25 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Circle,
+  FileText,
   FolderKanban,
   Loader2,
   LogOut,
   Moon,
+  Receipt,
   Sun,
+  Megaphone,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { cn, formatShortDate } from '../../lib/utils';
-import type { Project, TaskItem, TaskStatus } from '../../types/domain';
+import type {
+  Project,
+  ProjectDocument,
+  ProjectFinanceStrip,
+  ProjectUpdate,
+  TaskItem,
+  TaskStatus,
+} from '../../types/domain';
 import { useAuth } from '../../contexts/AuthContext';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -23,11 +33,22 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
 
 const STATUS_ORDER: TaskStatus[] = ['in_progress', 'review', 'todo', 'backlog', 'done'];
 
+function money(cents: number, currency = 'SZL') {
+  return `${currency} ${(cents / 100).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export function ClientPortal() {
   const { profile, signOut } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [updates, setUpdates] = useState<ProjectUpdate[]>([]);
+  const [documents, setDocuments] = useState<ProjectDocument[]>([]);
+  const [strip, setStrip] = useState<ProjectFinanceStrip | null>(null);
   const [loading, setLoading] = useState(true);
+  const [projectLoading, setProjectLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [darkMode, setDarkMode] = useState(() => {
@@ -40,7 +61,7 @@ export function ClientPortal() {
     window.localStorage.setItem('sm3-flow-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
-  const load = useCallback(async () => {
+  const loadBase = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -48,8 +69,9 @@ export function ClientPortal() {
         apiFetch<{ projects: Project[] }>('/api/projects'),
         apiFetch<{ tasks: TaskItem[] }>('/api/my-tasks'),
       ]);
-      const openProjects = projRes.projects.filter((p) => !p.isArchived);
+      const openProjects = (projRes.projects ?? []).filter((p) => !p.isArchived);
       setProjects(openProjects);
+      // Backend already filters clientVisible for clients on /api/my-tasks
       setTasks(taskRes.tasks ?? []);
       setActiveProjectId((prev) => prev ?? openProjects[0]?.id ?? null);
     } catch (err) {
@@ -60,14 +82,43 @@ export function ClientPortal() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadBase();
+  }, [loadBase]);
+
+  const loadProjectExtras = useCallback(async (projectId: number) => {
+    setProjectLoading(true);
+    try {
+      const [upd, docs, fin] = await Promise.all([
+        apiFetch<{ updates: ProjectUpdate[] }>(`/api/projects/${projectId}/updates`),
+        apiFetch<{ documents: ProjectDocument[] }>(`/api/projects/${projectId}/documents`),
+        apiFetch<{ strip: ProjectFinanceStrip }>(`/api/projects/${projectId}/finance-strip`),
+      ]);
+      setUpdates(upd.updates ?? []);
+      setDocuments(docs.documents ?? []);
+      setStrip(fin.strip ?? null);
+    } catch {
+      setUpdates([]);
+      setDocuments([]);
+      setStrip(null);
+    } finally {
+      setProjectLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeProjectId) void loadProjectExtras(activeProjectId);
+    else {
+      setUpdates([]);
+      setDocuments([]);
+      setStrip(null);
+    }
+  }, [activeProjectId, loadProjectExtras]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
   const projectTasks = useMemo(() => {
     const list = activeProjectId
-      ? tasks.filter((t) => t.projectId === activeProjectId)
-      : tasks;
+      ? tasks.filter((t) => t.projectId === activeProjectId && t.clientVisible !== false)
+      : tasks.filter((t) => t.clientVisible !== false);
     return [...list].sort(
       (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
     );
@@ -79,7 +130,16 @@ export function ClientPortal() {
     const active = projectTasks.filter(
       (t) => t.status === 'in_progress' || t.status === 'review',
     ).length;
-    return { total, done, active, pct: total ? Math.round((done / total) * 100) : 0 };
+    const milestones = projectTasks.filter((t) => t.isMilestone);
+    const milestonesDone = milestones.filter((t) => t.status === 'done').length;
+    return {
+      total,
+      done,
+      active,
+      pct: total ? Math.round((done / total) * 100) : 0,
+      milestoneTotal: milestones.length,
+      milestonesDone,
+    };
   }, [projectTasks]);
 
   return (
@@ -94,7 +154,7 @@ export function ClientPortal() {
               {profile?.fullName || profile?.email || 'Welcome'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Live progress on your projects — view only
+              Live progress, updates and shared documents — view only
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -178,6 +238,12 @@ export function ClientPortal() {
                       <div className="text-[10px] uppercase tracking-wide text-slate-400">Active</div>
                     </div>
                     <div>
+                      <div className="text-lg font-semibold tabular-nums">
+                        {stats.milestonesDone}/{stats.milestoneTotal || '—'}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400">Milestones</div>
+                    </div>
+                    <div>
                       <div className="text-lg font-semibold tabular-nums">{stats.total}</div>
                       <div className="text-[10px] uppercase tracking-wide text-slate-400">Tasks</div>
                     </div>
@@ -186,6 +252,97 @@ export function ClientPortal() {
                 <div className="h-2 rounded-full bg-stone-100 dark:bg-slate-800 overflow-hidden">
                   <div className="h-full bg-[#245C45] transition-all" style={{ width: `${stats.pct}%` }} />
                 </div>
+              </section>
+            )}
+
+            {/* Commercial strip — billed only for clients */}
+            {strip && (strip.invoicedTotalCents > 0 || strip.paidTotalCents > 0) && (
+              <section className="rounded-2xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Receipt className="h-4 w-4 text-emerald-700" />
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Billing snapshot
+                  </h3>
+                </div>
+                <div className="grid grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <p className="text-[10px] uppercase text-slate-400">Invoiced</p>
+                    <p className="font-semibold tabular-nums">{money(strip.invoicedTotalCents, strip.currency)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-slate-400">Paid</p>
+                    <p className="font-semibold tabular-nums text-emerald-700">{money(strip.paidTotalCents, strip.currency)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-slate-400">Outstanding</p>
+                    <p className="font-semibold tabular-nums">{money(strip.outstandingCents, strip.currency)}</p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Published updates */}
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Megaphone className="h-3.5 w-3.5" /> Project updates
+              </h3>
+              {projectLoading ? (
+                <div className="text-sm text-slate-400 py-4 flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                </div>
+              ) : updates.length === 0 ? (
+                <p className="text-sm text-slate-400 py-4">No published updates yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {updates.map((u) => (
+                    <li
+                      key={u.id}
+                      className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] px-4 py-3"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="font-medium text-sm">{u.title}</p>
+                        <span className="text-[11px] text-slate-400">{formatShortDate(u.createdAt)}</span>
+                      </div>
+                      {u.body && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 whitespace-pre-wrap">
+                          {u.body}
+                        </p>
+                      )}
+                      {u.author && (
+                        <p className="text-[11px] text-slate-400 mt-2">
+                          {u.author.fullName || u.author.email}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Shared documents */}
+            {documents.length > 0 && (
+              <section className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5" /> Shared documents
+                </h3>
+                <ul className="space-y-2">
+                  {documents.map((d) => (
+                    <li
+                      key={d.id}
+                      className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] px-4 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm truncate">{d.title}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {d.fileName} · {formatShortDate(d.createdAt)}
+                        </p>
+                      </div>
+                      <span className="text-[10px] uppercase tracking-wide text-slate-400 shrink-0">
+                        Shared
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
 
