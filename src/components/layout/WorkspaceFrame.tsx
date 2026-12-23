@@ -17,6 +17,7 @@ import { OfflineBanner } from '../pwa/OfflineBanner';
 import { NotificationBell } from '../ui/NotificationBell';
 import { MessagesView } from '../messages/MessagesView';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
+import { MobileBottomNav } from './MobileBottomNav';
 
 type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'messages' | 'team' | 'finance';
 
@@ -60,6 +61,7 @@ export function WorkspaceFrame(props: {
   signOut: () => void | Promise<void>;
   sidebarContent: React.ReactNode;
   onDmUnreadChange?: (count: number) => void;
+  dmUnreadCount?: number;
 }) {
   const {
     section, setSection, activeProjectId, setActiveProjectId,
@@ -70,6 +72,7 @@ export function WorkspaceFrame(props: {
     profile, canManageProjects,
     canAccessFinance, breadcrumbLabel, openProject, openCreateProject,
     sidebarContent, incomingTaskEvent, onDmUnreadChange,
+    dmUnreadCount = 0,
   } = props;
 
   const openEditProject = props.openEditProject ?? ((p: Project) => {
@@ -235,6 +238,12 @@ export function WorkspaceFrame(props: {
         onCreateProject={openCreateProject}
       />
       <OfflineBanner />
+      <MobileBottomNav
+        section={section}
+        setSection={setSection}
+        canAccessFinance={canAccessFinance}
+        dmUnreadCount={dmUnreadCount}
+      />
     </div>
   );
 }
