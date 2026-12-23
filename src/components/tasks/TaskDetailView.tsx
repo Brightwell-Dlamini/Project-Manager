@@ -70,6 +70,10 @@ export function TaskDetailView({
   handleDeleteTask,
   patchTask,
   siblingTasks = [],
+  isWatching = false,
+  watcherCount = 0,
+  watchingBusy = false,
+  onToggleWatch,
 }: {
   taskId: number;
   onClose: () => void;
@@ -127,6 +131,10 @@ export function TaskDetailView({
   handleDeleteTask: () => void;
   patchTask: (patch: Record<string, unknown>) => Promise<void>;
   siblingTasks?: TaskItem[];
+  isWatching?: boolean;
+  watcherCount?: number;
+  watchingBusy?: boolean;
+  onToggleWatch?: () => void;
 }) {
   return (
     <div
@@ -244,6 +252,10 @@ export function TaskDetailView({
                 handleDeleteComment={handleDeleteComment}
                 currentUser={currentUser}
                 team={team}
+                isWatching={isWatching}
+                watcherCount={watcherCount}
+                watchingBusy={watchingBusy}
+                onToggleWatch={onToggleWatch}
               />
             </>
           )}
