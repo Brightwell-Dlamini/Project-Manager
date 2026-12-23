@@ -15,7 +15,7 @@ import { WorkspaceSidebar } from './WorkspaceSidebar';
 import { WorkspaceFrame } from './WorkspaceFrame';
 import { ClientPortal } from '../client/ClientPortal';
 
-type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'team' | 'finance';
+type NavSection = 'overview' | 'projects' | 'project_detail' | 'my_tasks' | 'messages' | 'team' | 'finance';
 
 function getInitialTheme(): boolean {
   if (typeof window === 'undefined') return false;
@@ -86,8 +86,6 @@ export function WorkspaceShell() {
 
   const handleRealtimeEvent = useCallback((event: RealtimeEvent) => {
     setRefreshSignal((s) => s + 1);
-    const eventTaskId =
-      'taskId' in event ? event.taskId : 'task' in event ? event.task?.id : undefined;
     if (event.type === 'task:created' || event.type === 'task:updated') {
       setIncomingTaskEvent({
         type: event.type === 'task:created' ? 'created' : 'updated',
@@ -161,6 +159,7 @@ export function WorkspaceShell() {
     if (section === 'overview') return 'Overview';
     if (section === 'projects') return 'Projects';
     if (section === 'my_tasks') return 'My Tasks';
+    if (section === 'messages') return 'Messages';
     if (section === 'team') return 'Team & Access';
     if (section === 'finance') return 'Finance';
     return activeProject ? activeProject.title : 'Project Workspace';
@@ -205,14 +204,18 @@ export function WorkspaceShell() {
         <WorkspaceSidebar
           section={section}
           setSection={setSection}
+          setMobileMenuOpen={setMobileMenuOpen}
+          setCommandOpen={setCommandOpen}
           projects={projects}
           activeProjectId={activeProjectId}
           openProject={openProject}
+          openCreateProject={openCreateProject}
           canManageProjects={canManageProjects}
           canAccessFinance={canAccessFinance}
-          openCreateProject={openCreateProject}
           profile={profile}
-          onCloseMobile={() => setMobileMenuOpen(false)}
+          darkMode={darkMode}
+          setDarkMode={setDarkMode}
+          signOut={signOut}
         />
       }
     />
