@@ -25,6 +25,7 @@ export function TaskFormModal({
   const [status, setStatus] = useState<TaskStatus>(defaultStatus);
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [assigneeId, setAssigneeId] = useState<string>('');
+  const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState(defaultDueDate);
   const [tagsInput, setTagsInput] = useState('');
   const [isMilestone, setIsMilestone] = useState(false);
@@ -38,6 +39,7 @@ export function TaskFormModal({
     setStatus(defaultStatus);
     setPriority('medium');
     setAssigneeId('');
+    setStartDate('');
     setDueDate(defaultDueDate);
     setTagsInput('');
     setIsMilestone(false);
@@ -65,6 +67,7 @@ export function TaskFormModal({
           status,
           priority,
           assigneeId: assigneeId ? Number(assigneeId) : null,
+          startDate: startDate || null,
           dueDate: dueDate || null,
           tags,
           isMilestone,
@@ -141,15 +144,6 @@ export function TaskFormModal({
           </div>
           <div>
             <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
-              Due Date
-            </label>
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Assignee
             </label>
             <Select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
@@ -163,17 +157,32 @@ export function TaskFormModal({
                 ))}
             </Select>
           </div>
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
-              Tags (comma-separated)
+              Start date
             </label>
-            <Input
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="frontend, auth, q1"
-            />
+            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </div>
+          <div>
+            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+              Due date
+            </label>
+            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+            Tags (comma-separated)
+          </label>
+          <Input
+            value={tagsInput}
+            onChange={(e) => setTagsInput(e.target.value)}
+            placeholder="frontend, auth, q1"
+          />
         </div>
 
         <label className="flex items-center gap-2 text-xs text-stone-700 dark:text-stone-300 cursor-pointer">
