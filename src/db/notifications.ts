@@ -1,9 +1,10 @@
 /**
- * In-app notifications (assignment, mentions later).
+ * In-app notifications (assignment, mentions, watchers).
  */
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, describeDatabaseError } from './index.ts';
 import { ensureDatabaseSchema } from './schemaBootstrap.ts';
+import { listTaskWatchers } from './repoDelivery.ts';
 
 export type AppNotification = {
   id: number;
@@ -61,6 +62,45 @@ export async function createNotification(input: {
     `);
   } catch (error) {
     console.warn('createNotification failed:', describeDatabaseError(error));
+  }
+}
+
+/**
+ * Notify watchers (and optionally extra user ids) about a task event.
+ * Skips the actor and de-duplicates recipients.
+ */
+export async function notifyTaskAudience(input: {
+  taskId: number;
+  projectId: number;
+  actorUserId: number;
+  type: string;
+  title: string;
+  body: string;
+  extraUserIds?: number[];
+}): Promise<void> {
+  try {
+    const watchers = await listTaskWatchers(input.taskId);
+    const ids = new Set<number>();
+    for (const w of watchers) {
+      if (w.userId !== input.actorUserId) ids.add(w.userId);
+    }
+    for (const id of input.extraUserIds ?? []) {
+      if (id && id !== input.actorUserId) ids.add(id);
+    }
+    await Promise.all(
+      [...ids].map((userId) =>
+        createNotification({
+          userId,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          taskId: input.taskId,
+          projectId: input.projectId,
+        }),
+      ),
+    );
+  } catch (error) {
+    console.warn('notifyTaskAudience failed:', describeDatabaseError(error));
   }
 }
 
