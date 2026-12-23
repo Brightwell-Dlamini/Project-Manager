@@ -225,6 +225,7 @@ export function WorkspaceShell() {
       openEditProject={openEditProject}
       signOut={signOut}
       onDmUnreadChange={setDmUnreadCount}
+      dmUnreadCount={dmUnreadCount}
       sidebarContent={
         <WorkspaceSidebar
           section={section}
