@@ -35,6 +35,7 @@ export function WorkspaceSidebar({
   darkMode,
   setDarkMode,
   signOut,
+  dmUnreadCount = 0,
 }: {
   section: NavSection;
   setSection: (s: NavSection) => void;
@@ -50,6 +51,7 @@ export function WorkspaceSidebar({
   darkMode: boolean;
   setDarkMode: (v: boolean | ((p: boolean) => boolean)) => void;
   signOut: () => void | Promise<void>;
+  dmUnreadCount?: number;
 }) {
   const navItems: Array<{
     id: Exclude<NavSection, 'project_detail'>;
@@ -88,10 +90,26 @@ export function WorkspaceSidebar({
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.id || (item.id === 'projects' && section === 'project_detail');
+            const showBadge = item.id === 'messages' && dmUnreadCount > 0;
             return (
-              <button key={item.id} type="button" onClick={() => { setSection(item.id); setMobileMenuOpen(false); }} className={cn('w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer', active ? 'bg-stone-100/95 text-slate-900 dark:bg-slate-800/90 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 hover:bg-stone-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/50')}>
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => { setSection(item.id); setMobileMenuOpen(false); }}
+                className={cn(
+                  'w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer',
+                  active
+                    ? 'bg-stone-100/95 text-slate-900 dark:bg-slate-800/90 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-stone-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/50',
+                )}
+              >
                 <Icon className={cn('h-4 w-4 shrink-0', active && 'text-[#B88424] dark:text-[#E0B153]')} />
-                <span>{item.label}</span>
+                <span className="flex-1 text-left">{item.label}</span>
+                {showBadge && (
+                  <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-red-600 text-[10px] font-semibold text-white flex items-center justify-center">
+                    {dmUnreadCount > 9 ? '9+' : dmUnreadCount}
+                  </span>
+                )}
               </button>
             );
           })}
