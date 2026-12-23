@@ -115,12 +115,18 @@ export async function createTaskRecord(
     position?: number;
     assigneeId?: number | null;
     dueDate?: string | null;
+    startDate?: string | null;
+    blockedByTaskId?: number | null;
+    isBlocked?: boolean;
     tags?: string[];
     isMilestone?: boolean;
     clientVisible?: boolean;
   },
 ): Promise<TaskItem> {
   try {
+    const blockedBy = input.blockedByTaskId ?? null;
+    const isBlocked = input.isBlocked ?? Boolean(blockedBy);
+
     const inserted = await db
       .insert(tasks)
       .values({
@@ -133,6 +139,9 @@ export async function createTaskRecord(
         assigneeId: input.assigneeId ?? null,
         reporterId: actorId,
         dueDate: input.dueDate ?? null,
+        startDate: input.startDate ?? null,
+        blockedByTaskId: blockedBy,
+        isBlocked,
         tags: input.tags ?? [],
         clientVisible: input.clientVisible !== false,
         isMilestone: input.isMilestone ?? false,
@@ -167,6 +176,9 @@ export async function updateTaskRecord(
     position?: number;
     assigneeId?: number | null;
     dueDate?: string | null;
+    startDate?: string | null;
+    blockedByTaskId?: number | null;
+    isBlocked?: boolean;
     tags?: string[];
     isMilestone?: boolean;
     clientVisible?: boolean;
@@ -185,6 +197,12 @@ export async function updateTaskRecord(
           : null
         : existing.completedAt;
 
+    // Keep isBlocked in sync when blocker is set/cleared unless explicitly overridden
+    let nextIsBlocked = input.isBlocked;
+    if (input.blockedByTaskId !== undefined && input.isBlocked === undefined) {
+      nextIsBlocked = input.blockedByTaskId != null;
+    }
+
     await db
       .update(tasks)
       .set({
@@ -195,6 +213,11 @@ export async function updateTaskRecord(
         ...(input.position !== undefined ? { position: input.position } : {}),
         ...(input.assigneeId !== undefined ? { assigneeId: input.assigneeId } : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate || null } : {}),
+        ...(input.startDate !== undefined ? { startDate: input.startDate || null } : {}),
+        ...(input.blockedByTaskId !== undefined
+          ? { blockedByTaskId: input.blockedByTaskId }
+          : {}),
+        ...(nextIsBlocked !== undefined ? { isBlocked: nextIsBlocked } : {}),
         ...(input.tags !== undefined ? { tags: input.tags } : {}),
         ...(input.isMilestone !== undefined ? { isMilestone: input.isMilestone } : {}),
         ...(input.clientVisible !== undefined ? { clientVisible: input.clientVisible } : {}),
@@ -212,6 +235,9 @@ export async function updateTaskRecord(
     }
     if (input.priority !== undefined && input.priority !== existing.priority) {
       changes.priority = { from: existing.priority, to: input.priority };
+    }
+    if (input.blockedByTaskId !== undefined && input.blockedByTaskId !== existing.blockedByTaskId) {
+      changes.blockedByTaskId = { from: existing.blockedByTaskId, to: input.blockedByTaskId };
     }
     if (Object.keys(changes).length > 0) {
       await db.insert(activityLogs).values({
