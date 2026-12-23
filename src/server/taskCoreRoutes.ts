@@ -30,7 +30,7 @@ import {
 } from '../middleware/auth.ts';
 import { generateProjectTaskPlan } from '../lib/ai.ts';
 import type { RealtimeEvent } from '../types/domain.ts';
-import { createNotification } from '../db/notifications.ts';
+import { createNotification, notifyTaskAudience } from '../db/notifications.ts';
 
 export type RouteDeps = {
   broadcast: (event: RealtimeEvent) => void;
@@ -162,14 +162,14 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         }
         const createdTasks = [];
         for (const item of parsed.data.tasks) {
-          const { task } = await createTaskRecord(req.profile!.id, {
+          const task = await createTaskRecord(req.profile!.id, {
             projectId,
             title: item.title,
             description: item.description ?? null,
             status: item.status,
             priority: item.priority,
             assigneeId: null,
-            dueDate: item.dueDate || null,
+            dueDate: null,
             tags: item.tags,
             isMilestone: item.isMilestone,
           });
@@ -200,7 +200,10 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const { task } = await createTaskRecord(req.profile!.id, parsed.data);
+      const task = await createTaskRecord(req.profile!.id, {
+        ...parsed.data,
+        projectId: parsed.data.projectId!,
+      });
       const hydrated = (await getTaskById(task.id)) ?? task;
       if (hydrated.assigneeId && hydrated.assigneeId !== req.profile!.id) {
         await createNotification({
@@ -212,7 +215,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
           projectId: hydrated.projectId,
         });
       }
-      broadcast({ type: 'task:created', projectId: parsed.data.projectId, task: hydrated });
+      broadcast({ type: 'task:created', projectId: parsed.data.projectId!, task: hydrated });
       res.status(201).json({ task: hydrated });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to create task';
@@ -237,7 +240,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      const { task } = await createTaskRecord(req.profile!.id, parsed.data);
+      const task = await createTaskRecord(req.profile!.id, { ...parsed.data, projectId });
       const hydrated = (await getTaskById(task.id)) ?? task;
       if (hydrated.assigneeId && hydrated.assigneeId !== req.profile!.id) {
         await createNotification({
@@ -299,6 +302,17 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
           projectId: hydrated.projectId,
         });
       }
+      if (parsed.data.status && parsed.data.status !== existing.status) {
+        await notifyTaskAudience({
+          taskId: hydrated.id,
+          projectId: hydrated.projectId,
+          actorUserId: req.profile!.id,
+          type: 'task_status',
+          title: `Status → ${String(parsed.data.status).replace(/_/g, ' ')}`,
+          body: hydrated.title,
+          extraUserIds: hydrated.assigneeId ? [hydrated.assigneeId] : [],
+        });
+      }
       broadcast({ type: 'task:updated', projectId: hydrated.projectId, task: hydrated });
       res.json({ task: hydrated });
     } catch (error: unknown) {
@@ -324,7 +338,7 @@ export function registerTaskCoreRoutes(app: Express, deps: RouteDeps): void {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      await deleteTaskRecord(taskId, req.profile!.id);
+      await deleteTaskRecord(taskId);
       broadcast({ type: 'task:deleted', projectId: existing.projectId, taskId });
       res.json({ ok: true });
     } catch (error: unknown) {
