@@ -31,6 +31,7 @@ export function TaskDetailPrimary({
   setEditingDescription,
   handleSaveDescription,
   team,
+  siblingTasks = [],
 }: {
   title: string;
   setTitle: (v: string) => void;
@@ -50,8 +51,11 @@ export function TaskDetailPrimary({
   setEditingDescription: (v: boolean) => void;
   handleSaveDescription: () => void;
   team: Profile[];
+  /** Other tasks in the same project — used for blocked-by picker */
+  siblingTasks?: TaskItem[];
 }) {
   const clientVisible = task.clientVisible !== false;
+  const blockerOptions = siblingTasks.filter((t) => t.id !== task.id);
 
   return (
     <>
@@ -165,6 +169,69 @@ export function TaskDetailPrimary({
             className="py-1.5 text-xs"
           />
         </div>
+      </div>
+
+      {/* Schedule + blockers */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-5 border-b border-stone-200/80 dark:border-slate-800">
+        <div>
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+            Start date
+          </label>
+          <Input
+            type="date"
+            value={task.startDate ? task.startDate.slice(0, 10) : ''}
+            onChange={(e) => patchTask({ startDate: e.target.value || null })}
+            className="py-1.5 text-xs"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+            Blocked by
+          </label>
+          <Select
+            value={task.blockedByTaskId ? String(task.blockedByTaskId) : ''}
+            onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : null;
+              void patchTask({ blockedByTaskId: id, isBlocked: id != null });
+            }}
+            className="py-1.5 text-xs"
+          >
+            <option value="">None</option>
+            {blockerOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                #{t.id} {t.title.slice(0, 48)}{t.title.length > 48 ? '…' : ''} ({t.status})
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+
+      <div className="pb-5 border-b border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Marked blocked
+          </label>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Shows a blocked badge on the board. Auto-on when a blocker task is linked.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={task.isBlocked}
+          onClick={() => void patchTask({ isBlocked: !task.isBlocked })}
+          className={
+            (task.isBlocked ? 'bg-amber-600' : 'bg-stone-300 dark:bg-slate-600') +
+            ' relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors'
+          }
+        >
+          <span
+            className={
+              (task.isBlocked ? 'translate-x-5' : 'translate-x-1') +
+              ' pointer-events-none inline-block h-4 w-4 mt-1 rounded-full bg-white shadow transition'
+            }
+          />
+        </button>
       </div>
 
       {/* Tags */}
