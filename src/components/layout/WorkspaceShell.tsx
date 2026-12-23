@@ -40,6 +40,7 @@ export function WorkspaceShell() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [darkMode, setDarkMode] = useState<boolean>(getInitialTheme);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [taskDrawerTick, setTaskDrawerTick] = useState(0);
   const [incomingTaskEvent, setIncomingTaskEvent] = useState<{
     type: 'created' | 'updated' | 'deleted' | 'project_updated';
@@ -83,6 +84,25 @@ export function WorkspaceShell() {
   useEffect(() => {
     void loadWorkspaceLists();
   }, [loadWorkspaceLists, refreshSignal]);
+
+  useEffect(() => {
+    if (!profile || profile.role === 'client') return;
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await apiFetch<{ unreadTotal: number }>('/api/dm/unread-count');
+        if (active) setDmUnreadCount(res.unreadTotal ?? 0);
+      } catch {
+        // silent
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 20000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [profile, refreshSignal]);
 
   const handleRealtimeEvent = useCallback((event: RealtimeEvent) => {
     setRefreshSignal((s) => s + 1);
@@ -155,6 +175,11 @@ export function WorkspaceShell() {
     setProjectFormOpen(true);
   };
 
+  const openEditProject = (project: Project) => {
+    setEditingProject(project);
+    setProjectFormOpen(true);
+  };
+
   const breadcrumbLabel = (() => {
     if (section === 'overview') return 'Overview';
     if (section === 'projects') return 'Projects';
@@ -174,9 +199,7 @@ export function WorkspaceShell() {
       selectedTaskId={selectedTaskId}
       setSelectedTaskId={setSelectedTaskId}
       projects={projects}
-      setProjects={setProjects}
       myTasks={myTasks}
-      setMyTasks={setMyTasks}
       team={team}
       profile={profile}
       projectFormOpen={projectFormOpen}
@@ -193,13 +216,15 @@ export function WorkspaceShell() {
       setRefreshSignal={setRefreshSignal}
       taskDrawerTick={taskDrawerTick}
       incomingTaskEvent={incomingTaskEvent}
+      setIncomingTaskEvent={setIncomingTaskEvent}
       canManageProjects={canManageProjects}
       canAccessFinance={canAccessFinance}
       breadcrumbLabel={breadcrumbLabel}
       openProject={openProject}
       openCreateProject={openCreateProject}
-      activeProject={activeProject}
+      openEditProject={openEditProject}
       signOut={signOut}
+      onDmUnreadChange={setDmUnreadCount}
       sidebarContent={
         <WorkspaceSidebar
           section={section}
@@ -216,6 +241,7 @@ export function WorkspaceShell() {
           darkMode={darkMode}
           setDarkMode={setDarkMode}
           signOut={signOut}
+          dmUnreadCount={dmUnreadCount}
         />
       }
     />
