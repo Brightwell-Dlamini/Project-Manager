@@ -61,18 +61,40 @@ export const updateTaskSchema = z.object({
   clientVisible: z.boolean().optional(),
 });
 
-export const createInvitationSchema = z.object({
-  email: z.string().trim().email().max(200),
-  role: userRoleSchema.default('member'),
-  department: z.string().trim().min(1).max(100).default('IT'),
-});
+export const createInvitationSchema = z
+  .object({
+    email: z.string().trim().email().max(200),
+    role: userRoleSchema.default('member'),
+    department: z.string().trim().min(1).max(100).default('IT'),
+    clientId: z.number().int().positive().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'client' && (data.clientId === undefined || data.clientId === null)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Client invitations require a Client organization',
+        path: ['clientId'],
+      });
+    }
+  });
 
-export const updateProfileRoleSchema = z.object({
-  role: userRoleSchema.optional(),
-  department: z.string().trim().min(1).max(100).optional(),
-  isActive: z.boolean().optional(),
-  fullName: z.string().trim().min(1).max(200).optional(),
-});
+export const updateProfileRoleSchema = z
+  .object({
+    role: userRoleSchema.optional(),
+    department: z.string().trim().min(1).max(100).optional(),
+    isActive: z.boolean().optional(),
+    fullName: z.string().trim().min(1).max(200).optional(),
+    clientId: z.number().int().positive().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'client' && (data.clientId === undefined || data.clientId === null)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Client users must be linked to a Client organization',
+        path: ['clientId'],
+      });
+    }
+  });
 
 export const updateTeamMemberSchema = updateProfileRoleSchema;
 
