@@ -13,6 +13,7 @@ export const createProjectSchema = z.object({
   startDate: z.string().trim().max(32).optional().nullable(),
   endDate: z.string().trim().max(32).optional().nullable(),
   budgetAmountCents: z.number().int().nonnegative().optional().nullable(),
+  primaryClientId: z.number().int().positive().optional().nullable(),
   memberIds: z.array(z.number().int().positive()).optional(),
 });
 
@@ -25,6 +26,7 @@ export const updateProjectSchema = z.object({
   startDate: z.string().trim().max(32).optional().nullable(),
   endDate: z.string().trim().max(32).optional().nullable(),
   budgetAmountCents: z.number().int().nonnegative().optional().nullable(),
+  primaryClientId: z.number().int().positive().optional().nullable(),
 });
 
 export const createTaskSchema = z.object({
