@@ -61,6 +61,17 @@ function serializeProjectRow(
 export async function canUserAccessProject(profile: Profile, projectId: number): Promise<boolean> {
   if (profile.role === 'admin') return true;
   try {
+    if (profile.role === 'client') {
+      if (!profile.clientId) return false;
+      const linked = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, projectId), eq(projects.primaryClientId, profile.clientId)),
+        )
+        .limit(1);
+      return linked.length > 0;
+    }
     const membership = await db
       .select({ id: projectMembers.id })
       .from(projectMembers)
@@ -84,13 +95,12 @@ export async function listProjectsForUser(profile: Profile): Promise<Project[]> 
     if (profile.role === 'admin') {
       projectRows = await db.select().from(projects);
     } else if (profile.role === 'client') {
-      const memberRows = await db
-        .select({ projectId: projectMembers.projectId })
-        .from(projectMembers)
-        .where(eq(projectMembers.userId, profile.id));
-      const memberIds = memberRows.map((r) => r.projectId);
-      if (memberIds.length === 0) return [];
-      projectRows = await db.select().from(projects).where(inArray(projects.id, memberIds));
+      // Portal access is derived: projects billed to this contact's client org
+      if (!profile.clientId) return [];
+      projectRows = await db
+        .select()
+        .from(projects)
+        .where(eq(projects.primaryClientId, profile.clientId));
     } else {
       const memberRows = await db
         .select({ projectId: projectMembers.projectId })
