@@ -70,6 +70,7 @@ export async function syncUserProfile(params: {
 
     let assignedRole: UserRole = isFirstUser ? 'admin' : 'member';
     let assignedDepartment = isFirstUser ? 'Leadership' : 'IT';
+    let assignedClientId: number | null = null;
 
     if (!isFirstUser) {
       const settings = await getOrInitWorkspaceSettings();
@@ -90,6 +91,7 @@ export async function syncUserProfile(params: {
       if (isValidInvite) {
         assignedRole = invite.role;
         assignedDepartment = invite.department;
+        assignedClientId = invite.clientId ?? null;
         await db.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, invite.id));
       } else if (settings.requireInvite && !domainAllowed) {
         return {
@@ -101,6 +103,7 @@ export async function syncUserProfile(params: {
             avatarUrl: params.avatarUrl ?? null,
             department: '',
             role: 'member',
+            clientId: null,
             isActive: false,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
@@ -117,6 +120,7 @@ export async function syncUserProfile(params: {
             avatarUrl: params.avatarUrl ?? null,
             department: '',
             role: 'member',
+            clientId: null,
             isActive: false,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
@@ -140,6 +144,7 @@ export async function syncUserProfile(params: {
         avatarUrl: params.avatarUrl ?? null,
         department: assignedDepartment,
         role: assignedRole,
+        clientId: assignedRole === 'client' ? assignedClientId : null,
         isActive: true,
       })
       .onConflictDoUpdate({
@@ -165,12 +170,28 @@ export async function listAllProfiles(): Promise<Profile[]> {
 
 export async function updateProfileRecord(
   userId: number,
-  data: Partial<{ role: UserRole; department: string; isActive: boolean; fullName: string }>,
+  data: Partial<{
+    role: UserRole;
+    department: string;
+    isActive: boolean;
+    fullName: string;
+    clientId: number | null;
+  }>,
 ): Promise<Profile | null> {
   try {
+    const patch: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.role !== undefined) patch.role = data.role;
+    if (data.department !== undefined) patch.department = data.department;
+    if (data.isActive !== undefined) patch.isActive = data.isActive;
+    if (data.fullName !== undefined) patch.fullName = data.fullName;
+    if (data.clientId !== undefined) patch.clientId = data.clientId;
+    // Staff should not retain a client org link
+    if (data.role !== undefined && data.role !== 'client') {
+      patch.clientId = null;
+    }
     const updated = await db
       .update(profiles)
-      .set({ ...data, updatedAt: new Date() })
+      .set(patch)
       .where(eq(profiles.id, userId))
       .returning();
     return updated[0] ? serializeProfile(updated[0]) : null;
@@ -187,6 +208,7 @@ export async function listInvitationsRecord() {
       email: r.email,
       role: r.role,
       department: r.department,
+      clientId: r.clientId ?? null,
       invitedById: r.invitedById,
       acceptedAt: toIso(r.acceptedAt),
       expiresAt: toIso(r.expiresAt) ?? new Date().toISOString(),
@@ -199,17 +221,22 @@ export async function listInvitationsRecord() {
 
 export async function createInvitationRecord(
   invitedById: number,
-  input: { email: string; role: UserRole; department: string },
+  input: { email: string; role: UserRole; department: string; clientId?: number | null },
 ) {
   try {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 14);
+    const clientId = input.role === 'client' ? (input.clientId ?? null) : null;
+    if (input.role === 'client' && !clientId) {
+      throw new Error('Client invitations require a Client organization');
+    }
     const inserted = await db
       .insert(invitations)
       .values({
         email: input.email.trim().toLowerCase(),
         role: input.role,
         department: input.department,
+        clientId,
         invitedById,
         expiresAt,
       })
@@ -220,6 +247,7 @@ export async function createInvitationRecord(
       email: r.email,
       role: r.role,
       department: r.department,
+      clientId: r.clientId ?? null,
       invitedById: r.invitedById,
       acceptedAt: null,
       expiresAt: toIso(r.expiresAt) ?? expiresAt.toISOString(),
