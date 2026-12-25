@@ -261,6 +261,16 @@ async function runBootstrap(): Promise<void> {
     `);
 
     await client.query(`
+      ALTER TABLE projects ADD COLUMN IF NOT EXISTS primary_client_id INTEGER
+        REFERENCES finance_clients(id) ON DELETE SET NULL;
+    `);
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_projects_primary_client
+        ON projects(primary_client_id)
+        WHERE primary_client_id IS NOT NULL;
+    `);
+
+    await client.query(`
       CREATE TABLE IF NOT EXISTS finance_documents (
         id SERIAL PRIMARY KEY,
         doc_type finance_doc_type NOT NULL DEFAULT 'invoice',
