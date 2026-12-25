@@ -60,7 +60,9 @@ export function ProjectsDirectory({
         return (
           proj.title.toLowerCase().includes(q) ||
           proj.department.toLowerCase().includes(q) ||
-          (proj.description ?? '').toLowerCase().includes(q)
+          (proj.description ?? '').toLowerCase().includes(q) ||
+          (proj.primaryClient?.name ?? '').toLowerCase().includes(q) ||
+          (proj.primaryClient?.company ?? '').toLowerCase().includes(q)
         );
       }
       return true;
@@ -217,6 +219,14 @@ export function ProjectsDirectory({
                           <span>{proj.department}</span>
                           <span aria-hidden="true"> · </span>
                           <span className={statusMeta.textClass}>{statusMeta.label}</span>
+                          {proj.primaryClient && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="text-slate-600 dark:text-slate-300">
+                                {proj.primaryClient.name}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
