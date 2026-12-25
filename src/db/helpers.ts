@@ -21,6 +21,7 @@ export function serializeProfile(row: typeof profiles.$inferSelect): Profile {
     avatarUrl: row.avatarUrl,
     department: row.department,
     role: row.role,
+    clientId: row.clientId ?? null,
     isActive: row.isActive,
     createdAt: toIso(row.createdAt) ?? new Date().toISOString(),
     updatedAt: toIso(row.updatedAt) ?? new Date().toISOString(),
