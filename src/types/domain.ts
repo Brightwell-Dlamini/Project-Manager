@@ -46,6 +46,13 @@ export interface ProjectMember {
   user?: Profile;
 }
 
+/** Lightweight finance client summary attached to a project. */
+export interface ProjectPrimaryClient {
+  id: number;
+  name: string;
+  company: string | null;
+}
+
 export interface Project {
   id: number;
   title: string;
@@ -58,6 +65,9 @@ export interface Project {
   endDate: string | null;
   createdById: number;
   budgetAmountCents?: number | null;
+  /** Finance client this project is primarily delivered for / billed to. */
+  primaryClientId?: number | null;
+  primaryClient?: ProjectPrimaryClient | null;
   createdAt: string;
   updatedAt: string;
   members?: ProjectMember[];
