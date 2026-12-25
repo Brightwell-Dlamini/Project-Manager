@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCheck,
+  Flag,
+  MessageSquare,
+  Megaphone,
+  UserPlus,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { cn, formatDateTime } from '../../lib/utils';
 
@@ -14,16 +22,69 @@ type Note = {
   createdAt: string;
 };
 
+function relativeTime(iso: string): string {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return formatDateTime(iso);
+  const sec = Math.round((Date.now() - t) / 1000);
+  if (sec < 45) return 'Just now';
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}d ago`;
+  return formatDateTime(iso);
+}
+
+function TypeIcon({ type }: { type?: string }) {
+  const cls = 'h-3.5 w-3.5 shrink-0';
+  switch (type) {
+    case 'dm':
+      return <MessageSquare className={cn(cls, 'text-sky-600')} />;
+    case 'task_assigned':
+      return <UserPlus className={cn(cls, 'text-emerald-600')} />;
+    case 'task_status':
+      return <Flag className={cn(cls, 'text-amber-600')} />;
+    case 'project_update':
+      return <Megaphone className={cn(cls, 'text-[#9E721F]')} />;
+    case 'risk':
+      return <AlertTriangle className={cn(cls, 'text-red-600')} />;
+    case 'milestone':
+      return <Flag className={cn(cls, 'text-violet-600')} />;
+    default:
+      return <Bell className={cn(cls, 'text-slate-400')} />;
+  }
+}
+
+function typeLabel(type?: string): string | null {
+  switch (type) {
+    case 'dm':
+      return 'DM';
+    case 'task_assigned':
+      return 'Assigned';
+    case 'task_status':
+      return 'Status';
+    case 'project_update':
+      return 'Update';
+    case 'risk':
+      return 'Risk';
+    case 'milestone':
+      return 'Milestone';
+    default:
+      return null;
+  }
+}
+
 export function NotificationBell({
   onOpenTask,
   onOpenMessages,
+  onOpenProject,
 }: {
   onOpenTask?: (projectId: number, taskId: number) => void;
   onOpenMessages?: () => void;
+  onOpenProject?: (projectId: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Note[]>([]);
   const [unread, setUnread] = useState(0);
+  const [marking, setMarking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -39,13 +100,19 @@ export function NotificationBell({
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => void load(), 45000);
+    const intervalMs = open ? 15000 : 45000;
+    const t = window.setInterval(() => void load(), intervalMs);
     return () => window.clearInterval(t);
-  }, [load]);
+  }, [load, open]);
 
   const markAll = async () => {
-    await apiFetch('/api/notifications/read-all', { method: 'POST' });
-    await load();
+    setMarking(true);
+    try {
+      await apiFetch('/api/notifications/read-all', { method: 'POST' });
+      await load();
+    } finally {
+      setMarking(false);
+    }
   };
 
   const openItem = async (n: Note) => {
@@ -57,6 +124,8 @@ export function NotificationBell({
       onOpenMessages();
     } else if (n.taskId && n.projectId && onOpenTask) {
       onOpenTask(n.projectId, n.taskId);
+    } else if (n.projectId && onOpenProject) {
+      onOpenProject(n.projectId);
     }
     await load();
   };
@@ -65,14 +134,17 @@ export function NotificationBell({
     <div className="relative">
       <button
         type="button"
-        aria-label="Notifications"
+        aria-label={unread > 0 ? `${unread} unread notifications` : 'Notifications'}
         onClick={() => setOpen((v) => !v)}
-        className="relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer"
+        className={cn(
+          'relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer transition-colors',
+          open && 'bg-stone-100 dark:bg-slate-800',
+        )}
       >
-        <Bell className="h-4 w-4" />
+        <Bell className={cn('h-4 w-4', unread > 0 && 'text-[#9E721F] dark:text-[#E0B153]')} />
         {unread > 0 && (
-          <span className="absolute top-1.5 right-1.5 h-4 min-w-[16px] px-1 rounded-full bg-red-600 text-[10px] font-semibold text-white flex items-center justify-center">
-            {unread > 9 ? '9+' : unread}
+          <span className="absolute top-1 right-1 h-[18px] min-w-[18px] px-1 rounded-full bg-red-600 text-[10px] font-bold text-white flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-[#0F141C]">
+            {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
@@ -85,55 +157,85 @@ export function NotificationBell({
             aria-label="Close notifications"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 top-full mt-2 z-50 w-80 max-w-[90vw] rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#11161F] shadow-lg overflow-hidden">
-            <div className="flex items-center justify-between px-3 py-2 border-b border-stone-100 dark:border-slate-800">
-              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                Notifications
-              </span>
+          <div className="absolute right-0 top-full mt-2 z-50 w-[min(22rem,92vw)] rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#11161F] shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-stone-100 dark:border-slate-800 bg-stone-50/80 dark:bg-slate-900/50">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Notifications
+                </span>
+                {unread > 0 && (
+                  <span className="text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                    {unread} new
+                  </span>
+                )}
+              </div>
               {unread > 0 && (
                 <button
                   type="button"
+                  disabled={marking}
                   onClick={() => void markAll()}
-                  className="text-[11px] text-[#9E721F] dark:text-[#E0B153] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9E721F] dark:text-[#E0B153] hover:underline cursor-pointer disabled:opacity-50"
                 >
+                  <CheckCheck className="h-3 w-3" />
                   Mark all read
                 </button>
               )}
             </div>
-            <div className="max-h-80 overflow-y-auto">
+            <div className="max-h-[min(24rem,60vh)] overflow-y-auto">
               {items.length === 0 ? (
-                <p className="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">
-                  No notifications yet. Task assignments and direct messages will appear here.
-                </p>
+                <div className="p-6 text-center space-y-1.5">
+                  <Bell className="h-8 w-8 mx-auto text-slate-300 dark:text-slate-600" />
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    You're all caught up
+                  </p>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
+                    Assignments, status changes, client updates, and direct messages land here.
+                  </p>
+                </div>
               ) : (
-                items.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => void openItem(n)}
-                    className={cn(
-                      'w-full text-left px-3 py-2.5 border-b border-stone-50 dark:border-slate-800/80 hover:bg-stone-50 dark:hover:bg-slate-800/50 cursor-pointer',
-                      !n.isRead && 'bg-[#C59436]/5',
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {n.title}
-                      </div>
-                      {n.type === 'dm' && (
-                        <span className="text-[10px] font-medium uppercase tracking-wide text-[#9E721F] dark:text-[#E0B153]">
-                          DM
-                        </span>
+                items.map((n) => {
+                  const label = typeLabel(n.type);
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => void openItem(n)}
+                      className={cn(
+                        'w-full text-left px-3 py-2.5 border-b border-stone-50 dark:border-slate-800/80 hover:bg-stone-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors',
+                        !n.isRead && 'bg-[#C59436]/8 dark:bg-[#C59436]/10',
                       )}
-                    </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
-                      {n.body}
-                    </div>
-                    <div className="mt-1 text-[10px] font-mono text-slate-400">
-                      {formatDateTime(n.createdAt)}
-                    </div>
-                  </button>
-                ))
+                    >
+                      <div className="flex gap-2.5">
+                        <div className="mt-0.5">
+                          <TypeIcon type={n.type} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
+                              {n.title}
+                            </div>
+                            {!n.isRead && (
+                              <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#9E721F] shrink-0" />
+                            )}
+                          </div>
+                          {n.body && (
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-0.5">
+                              {n.body}
+                            </div>
+                          )}
+                          <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-400">
+                            <span className="font-mono">{relativeTime(n.createdAt)}</span>
+                            {label && (
+                              <span className="uppercase tracking-wide font-semibold text-slate-500 dark:text-slate-400">
+                                {label}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>
