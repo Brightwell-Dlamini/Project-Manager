@@ -154,3 +154,43 @@ export async function markAllNotificationsRead(userId: number): Promise<void> {
     UPDATE notifications SET is_read = TRUE WHERE user_id = ${userId} AND is_read = FALSE
   `);
 }
+
+/** Notify all client-role contacts of the project's primary client org. */
+export async function notifyClientOrgContacts(input: {
+  projectId: number;
+  type: string;
+  title: string;
+  body: string;
+  actorUserId?: number;
+}): Promise<void> {
+  try {
+    await ensureNotificationsTable();
+    const result = await db.execute(sql`
+      SELECT p.id AS user_id
+      FROM profiles p
+      INNER JOIN projects pr ON pr.primary_client_id = p.client_id
+      WHERE pr.id = ${input.projectId}
+        AND p.role = 'client'
+        AND p.is_active = TRUE
+        AND p.client_id IS NOT NULL
+    `);
+    const rows = (result as unknown as { rows?: Array<Record<string, unknown>> }).rows
+      ?? (Array.isArray(result) ? (result as Array<Record<string, unknown>>) : []);
+    const ids = rows
+      .map((r) => Number(r.user_id))
+      .filter((id) => id && id !== input.actorUserId);
+    await Promise.all(
+      ids.map((userId) =>
+        createNotification({
+          userId,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          projectId: input.projectId,
+        }),
+      ),
+    );
+  } catch (error) {
+    console.warn('notifyClientOrgContacts failed:', describeDatabaseError(error));
+  }
+}
