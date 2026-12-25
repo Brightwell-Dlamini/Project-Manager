@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Megaphone,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { cn, formatDateTime } from '../../lib/utils';
@@ -85,22 +86,46 @@ export function NotificationBell({
   const [items, setItems] = useState<Note[]>([]);
   const [unread, setUnread] = useState(0);
   const [marking, setMarking] = useState(false);
+  const [pulse, setPulse] = useState(false);
+  const [toast, setToast] = useState<Note | null>(null);
+  const prevUnread = useRef(0);
+  const seenIds = useRef<Set<number>>(new Set());
+  const primed = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const res = await apiFetch<{ notifications: Note[]; unreadCount: number }>(
         '/api/notifications',
       );
-      setItems(res.notifications);
-      setUnread(res.unreadCount);
+      const nextItems = res.notifications ?? [];
+      const nextUnread = res.unreadCount ?? 0;
+
+      if (primed.current) {
+        if (nextUnread > prevUnread.current) {
+          setPulse(true);
+          window.setTimeout(() => setPulse(false), 1800);
+          const newest = nextItems.find((n) => !n.isRead && !seenIds.current.has(n.id));
+          if (newest && !open) {
+            setToast(newest);
+            window.setTimeout(() => setToast((t) => (t?.id === newest.id ? null : t)), 5200);
+          }
+        }
+      } else {
+        primed.current = true;
+      }
+
+      for (const n of nextItems) seenIds.current.add(n.id);
+      prevUnread.current = nextUnread;
+      setItems(nextItems);
+      setUnread(nextUnread);
     } catch {
       // silent
     }
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     void load();
-    const intervalMs = open ? 15000 : 45000;
+    const intervalMs = open ? 12000 : 35000;
     const t = window.setInterval(() => void load(), intervalMs);
     return () => window.clearInterval(t);
   }, [load, open]);
@@ -120,6 +145,7 @@ export function NotificationBell({
       await apiFetch(`/api/notifications/${n.id}/read`, { method: 'POST' });
     }
     setOpen(false);
+    setToast(null);
     if (n.type === 'dm' && onOpenMessages) {
       onOpenMessages();
     } else if (n.taskId && n.projectId && onOpenTask) {
@@ -135,19 +161,72 @@ export function NotificationBell({
       <button
         type="button"
         aria-label={unread > 0 ? `${unread} unread notifications` : 'Notifications'}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+          setToast(null);
+        }}
         className={cn(
           'relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 cursor-pointer transition-colors',
           open && 'bg-stone-100 dark:bg-slate-800',
+          pulse && 'ring-2 ring-[#C59436]/60',
         )}
       >
-        <Bell className={cn('h-4 w-4', unread > 0 && 'text-[#9E721F] dark:text-[#E0B153]')} />
+        <Bell
+          className={cn(
+            'h-4 w-4 transition-transform',
+            unread > 0 && 'text-[#9E721F] dark:text-[#E0B153]',
+            pulse && 'animate-bounce',
+          )}
+        />
         {unread > 0 && (
-          <span className="absolute top-1 right-1 h-[18px] min-w-[18px] px-1 rounded-full bg-red-600 text-[10px] font-bold text-white flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-[#0F141C]">
+          <span
+            className={cn(
+              'absolute top-1 right-1 h-[18px] min-w-[18px] px-1 rounded-full bg-red-600 text-[10px] font-bold text-white flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-[#0F141C]',
+              pulse && 'animate-pulse scale-110',
+            )}
+          >
             {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
+
+      {toast && !open && (
+        <div className="fixed bottom-4 right-4 z-[60] w-[min(20rem,92vw)] animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <button
+            type="button"
+            onClick={() => void openItem(toast)}
+            className="w-full text-left rounded-xl border border-stone-200 dark:border-slate-700 bg-white dark:bg-[#11161F] shadow-2xl p-3 cursor-pointer hover:border-[#C59436]/50 transition-colors"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5">
+                <TypeIcon type={toast.type} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">
+                  {toast.title}
+                </p>
+                {toast.body && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-0.5">
+                    {toast.body}
+                  </p>
+                )}
+                <p className="text-[10px] text-slate-400 mt-1 font-mono">{relativeTime(toast.createdAt)}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setToast(null);
+                }}
+                className="p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </button>
+        </div>
+      )}
 
       {open && (
         <>

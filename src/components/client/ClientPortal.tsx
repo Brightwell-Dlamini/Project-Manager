@@ -10,6 +10,8 @@ import {
   Receipt,
   Sun,
   Megaphone,
+  Activity,
+  Flag,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { cn, formatShortDate } from '../../lib/utils';
@@ -39,6 +41,25 @@ function money(cents: number, currency = 'SZL') {
     maximumFractionDigits: 2,
   })}`;
 }
+
+function relativeTime(iso: string): string {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return formatShortDate(iso);
+  const sec = Math.round((Date.now() - t) / 1000);
+  if (sec < 60) return 'Just now';
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}d ago`;
+  return formatShortDate(iso);
+}
+
+type ActivityItem = {
+  id: string;
+  kind: 'update' | 'milestone';
+  title: string;
+  body?: string;
+  at: string;
+};
 
 export function ClientPortal() {
   const { profile, signOut } = useAuth();
@@ -114,6 +135,16 @@ export function ClientPortal() {
     }
   }, [activeProjectId, loadProjectExtras]);
 
+  // Light refresh while client is on the portal so activity feels live
+  useEffect(() => {
+    if (!activeProjectId) return;
+    const t = window.setInterval(() => {
+      void loadProjectExtras(activeProjectId);
+      void loadBase();
+    }, 45000);
+    return () => window.clearInterval(t);
+  }, [activeProjectId, loadProjectExtras, loadBase]);
+
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
   const projectTasks = useMemo(() => {
     const list = activeProjectId
@@ -141,6 +172,39 @@ export function ClientPortal() {
       milestonesDone,
     };
   }, [projectTasks]);
+
+  const activity = useMemo(() => {
+    const items: ActivityItem[] = [];
+    for (const u of updates) {
+      if (u.isPublished === false) continue;
+      items.push({
+        id: `u-${u.id}`,
+        kind: 'update',
+        title: u.title,
+        body: u.body || undefined,
+        at: u.createdAt,
+      });
+    }
+    for (const t of projectTasks) {
+      if (t.isMilestone && t.status === 'done') {
+        const at =
+          (t as TaskItem & { completedAt?: string | null }).completedAt ||
+          t.updatedAt ||
+          t.dueDate ||
+          t.createdAt;
+        if (at) {
+          items.push({
+            id: `m-${t.id}`,
+            kind: 'milestone',
+            title: t.title,
+            body: 'Milestone completed',
+            at,
+          });
+        }
+      }
+    }
+    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+  }, [updates, projectTasks]);
 
   return (
     <div className="min-h-screen bg-stone-50 dark:bg-[#0B0F14] text-slate-900 dark:text-slate-100">
@@ -254,6 +318,55 @@ export function ClientPortal() {
                 </div>
               </section>
             )}
+
+            {/* Live activity strip — highest visibility for client trust */}
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5" /> Recent activity
+              </h3>
+              {projectLoading && activity.length === 0 ? (
+                <div className="text-sm text-slate-400 py-3 flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                </div>
+              ) : activity.length === 0 ? (
+                <p className="text-sm text-slate-400 py-3 rounded-xl border border-dashed border-stone-200 dark:border-slate-700 px-4">
+                  Activity appears here when the team publishes an update or completes a milestone.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {activity.map((a) => (
+                    <li
+                      key={a.id}
+                      className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] px-4 py-3 flex gap-3"
+                    >
+                      <div className="mt-0.5 shrink-0">
+                        {a.kind === 'milestone' ? (
+                          <Flag className="h-4 w-4 text-violet-600" />
+                        ) : (
+                          <Megaphone className="h-4 w-4 text-[#9E721F]" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="font-medium text-sm">{a.title}</p>
+                          <span className="text-[11px] text-slate-400 font-mono shrink-0">
+                            {relativeTime(a.at)}
+                          </span>
+                        </div>
+                        {a.body && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">
+                            {a.body}
+                          </p>
+                        )}
+                        <p className="text-[10px] uppercase tracking-wide text-slate-400 mt-1.5 font-semibold">
+                          {a.kind === 'milestone' ? 'Milestone' : 'Update'}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
             {strip && (strip.invoicedTotalCents > 0 || strip.paidTotalCents > 0) && (
               <section className="rounded-2xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4">
