@@ -1,7 +1,7 @@
 /**
- * In-app notifications (assignment, mentions, watchers).
+ * In-app notifications (assignment, mentions, watchers, client updates).
  */
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db, describeDatabaseError } from './index.ts';
 import { ensureDatabaseSchema } from './schemaBootstrap.ts';
 import { listTaskWatchers } from './repoDelivery.ts';
@@ -36,6 +36,10 @@ async function ensureNotificationsTable(): Promise<void> {
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS notifications_user_created_idx
       ON notifications (user_id, created_at DESC)
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS notifications_user_unread_idx
+      ON notifications (user_id) WHERE is_read = FALSE
   `);
 }
 
@@ -135,6 +139,19 @@ export async function listNotificationsForUser(
   }));
 }
 
+/** Accurate unread count (not limited to the last page). */
+export async function countUnreadNotifications(userId: number): Promise<number> {
+  await ensureNotificationsTable();
+  const result = await db.execute(sql`
+    SELECT COUNT(*)::int AS cnt
+    FROM notifications
+    WHERE user_id = ${userId} AND is_read = FALSE
+  `);
+  const rows = (result as unknown as { rows?: Array<Record<string, unknown>> }).rows
+    ?? (Array.isArray(result) ? (result as Array<Record<string, unknown>>) : []);
+  return Number(rows[0]?.cnt ?? 0);
+}
+
 export async function markNotificationRead(userId: number, id: number): Promise<boolean> {
   await ensureNotificationsTable();
   const result = await db.execute(sql`
@@ -155,14 +172,14 @@ export async function markAllNotificationsRead(userId: number): Promise<void> {
   `);
 }
 
-/** Notify all client-role contacts of the project's primary client org. */
+/** Notify all client-role contacts of the project's primary client org. Returns recipient count. */
 export async function notifyClientOrgContacts(input: {
   projectId: number;
   type: string;
   title: string;
   body: string;
   actorUserId?: number;
-}): Promise<void> {
+}): Promise<number> {
   try {
     await ensureNotificationsTable();
     const result = await db.execute(sql`
@@ -190,7 +207,9 @@ export async function notifyClientOrgContacts(input: {
         }),
       ),
     );
+    return ids.length;
   } catch (error) {
     console.warn('notifyClientOrgContacts failed:', describeDatabaseError(error));
+    return 0;
   }
 }

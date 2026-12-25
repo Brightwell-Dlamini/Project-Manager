@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import {
+  countUnreadNotifications,
   listNotificationsForUser,
   markAllNotificationsRead,
   markNotificationRead,
@@ -9,8 +10,10 @@ import { type AuthRequest, requireAuth } from '../middleware/auth.ts';
 export function registerNotificationRoutes(app: Express): void {
   app.get('/api/notifications', requireAuth, async (req: AuthRequest, res) => {
     try {
-      const notifications = await listNotificationsForUser(req.profile!.id, 40);
-      const unreadCount = notifications.filter((n) => !n.isRead).length;
+      const [notifications, unreadCount] = await Promise.all([
+        listNotificationsForUser(req.profile!.id, 40),
+        countUnreadNotifications(req.profile!.id),
+      ]);
       res.json({ notifications, unreadCount });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to load notifications';
