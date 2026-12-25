@@ -3,7 +3,7 @@ import { apiFetch } from '../../lib/api';
 import type { Profile, Project } from '../../types/domain';
 import { Avatar, Button, Modal, Select } from '../ui/Primitives';
 
-type ProjectRole = 'lead' | 'contributor' | 'viewer' | 'client';
+type ProjectRole = 'lead' | 'contributor' | 'viewer';
 
 export function ProjectMembersModal({
   open,
@@ -27,29 +27,24 @@ export function ProjectMembersModal({
     setError(null);
     const map = new Map<number, ProjectRole>();
     project.members?.forEach((m) => {
-      map.set(m.userId, m.projectRole);
+      const role = m.projectRole === 'client' ? 'viewer' : m.projectRole;
+      if (role === 'lead' || role === 'contributor' || role === 'viewer') {
+        map.set(m.userId, role);
+      }
     });
     setAssignments(map);
   }, [open, project]);
 
-  const activeTeam = useMemo(() => team.filter((u) => u.isActive), [team]);
-  const clientUsers = useMemo(
-    () => activeTeam.filter((u) => u.role === 'client'),
-    [activeTeam],
-  );
   const staffUsers = useMemo(
-    () => activeTeam.filter((u) => u.role !== 'client'),
-    [activeTeam],
+    () => team.filter((u) => u.isActive && u.role !== 'client'),
+    [team],
   );
 
-  const toggleUser = (user: Profile) => {
+  const toggleUser = (userId: number) => {
     setAssignments((prev) => {
       const next = new Map(prev);
-      if (next.has(user.id)) {
-        next.delete(user.id);
-      } else {
-        next.set(user.id, user.role === 'client' ? 'client' : 'contributor');
-      }
+      if (next.has(userId)) next.delete(userId);
+      else next.set(userId, 'contributor');
       return next;
     });
   };
@@ -84,61 +79,12 @@ export function ProjectMembersModal({
     }
   };
 
-  const renderRow = (member: Profile) => {
-    const assignedRole = assignments.get(member.id);
-    const isAssigned = assignedRole !== undefined;
-    const isClientUser = member.role === 'client';
-    return (
-      <div key={member.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-        <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
-          <input
-            type="checkbox"
-            checked={isAssigned}
-            onChange={() => toggleUser(member)}
-            className="h-4 w-4 rounded border-stone-300 dark:border-stone-700 accent-[#C59436] text-[#C59436] focus:ring-[#C59436]"
-          />
-          <Avatar name={member.fullName || member.email} avatarUrl={member.avatarUrl} size="sm" />
-          <div className="min-w-0">
-            <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
-              {member.fullName || member.email}
-            </div>
-            <div className="text-xs text-stone-500 dark:text-stone-400 truncate">
-              {isClientUser ? 'Client user' : member.department} · {member.role}
-            </div>
-          </div>
-        </label>
-
-        {isAssigned && (
-          <Select
-            value={assignedRole}
-            onChange={(e) => setRole(member.id, e.target.value as ProjectRole)}
-            className="w-32 py-1 text-xs"
-          >
-            {isClientUser ? (
-              <>
-                <option value="client">Client</option>
-                <option value="viewer">Viewer</option>
-              </>
-            ) : (
-              <>
-                <option value="lead">Lead</option>
-                <option value="contributor">Contributor</option>
-                <option value="viewer">Viewer</option>
-                <option value="client">Client</option>
-              </>
-            )}
-          </Select>
-        )}
-      </div>
-    );
-  };
-
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Manage Project Team"
-      description={`Staff and client users who can access ${project.title}. Clients only see client-visible work in the portal.`}
+      description={`Staff on ${project.title}. Client portal access comes from the project's Client (set on the project), not from this list.`}
     >
       <form onSubmit={handleSave} className="space-y-4">
         {error && (
@@ -147,31 +93,51 @@ export function ProjectMembersModal({
           </div>
         )}
 
-        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 overflow-hidden">
-          <div className="px-3 py-2 bg-stone-50 dark:bg-stone-900/50 border-b border-stone-200/80 dark:border-stone-800">
-            <p className="text-xs font-medium text-stone-700 dark:text-stone-300">Client portal users</p>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-              Tick a client to grant portal access. Create client accounts under Team (role: Client) first.
-            </p>
-          </div>
-          <div className="max-h-40 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800/80">
-            {clientUsers.length === 0 ? (
-              <p className="px-3 py-3 text-xs text-stone-500 dark:text-stone-400">
-                No client users yet. In Team, invite or set a member role to Client, then return here.
-              </p>
-            ) : (
-              clientUsers.map(renderRow)
-            )}
-          </div>
-        </div>
+        {!project.primaryClientId && (
+          <p className="text-xs text-stone-500 dark:text-stone-400 rounded-lg border border-stone-200/80 dark:border-stone-800 px-3 py-2">
+            No Client on this project yet. Edit the project and set Primary client so contacts of that
+            organization can see progress in the portal.
+          </p>
+        )}
 
-        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 overflow-hidden">
-          <div className="px-3 py-2 bg-stone-50 dark:bg-stone-900/50 border-b border-stone-200/80 dark:border-stone-800">
-            <p className="text-xs font-medium text-stone-700 dark:text-stone-300">Staff</p>
-          </div>
-          <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800/80">
-            {staffUsers.map(renderRow)}
-          </div>
+        <div className="max-h-72 overflow-y-auto rounded-lg border border-stone-200/80 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800/80">
+          {staffUsers.map((member) => {
+            const assignedRole = assignments.get(member.id);
+            const isAssigned = assignedRole !== undefined;
+            return (
+              <div key={member.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+                  <input
+                    type="checkbox"
+                    checked={isAssigned}
+                    onChange={() => toggleUser(member.id)}
+                    className="h-4 w-4 rounded border-stone-300 dark:border-stone-700 accent-[#C59436] text-[#C59436] focus:ring-[#C59436]"
+                  />
+                  <Avatar name={member.fullName || member.email} avatarUrl={member.avatarUrl} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                      {member.fullName || member.email}
+                    </div>
+                    <div className="text-xs text-stone-500 dark:text-stone-400 truncate">
+                      {member.department} · {member.role}
+                    </div>
+                  </div>
+                </label>
+
+                {isAssigned && (
+                  <Select
+                    value={assignedRole}
+                    onChange={(e) => setRole(member.id, e.target.value as ProjectRole)}
+                    className="w-32 py-1 text-xs"
+                  >
+                    <option value="lead">Lead</option>
+                    <option value="contributor">Contributor</option>
+                    <option value="viewer">Viewer</option>
+                  </Select>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2">
