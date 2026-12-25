@@ -1,8 +1,62 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from './index.ts';
-import { profiles, projectMembers, projects, tasks } from './schema.ts';
-import type { Profile, Project, ProjectStatus } from '../types/domain.ts';
+import { financeClients, profiles, projectMembers, projects, tasks } from './schema.ts';
+import type { Profile, Project, ProjectPrimaryClient, ProjectStatus } from '../types/domain.ts';
 import { dbError, toIso, serializeProfile } from './helpers.ts';
+
+function mapPrimaryClient(
+  clientId: number | null | undefined,
+  clientMap: Map<number, ProjectPrimaryClient>,
+): ProjectPrimaryClient | null {
+  if (clientId == null) return null;
+  return clientMap.get(clientId) ?? null;
+}
+
+async function loadClientMap(ids: number[]): Promise<Map<number, ProjectPrimaryClient>> {
+  const unique = Array.from(new Set(ids.filter((id): id is number => typeof id === 'number')));
+  const map = new Map<number, ProjectPrimaryClient>();
+  if (unique.length === 0) return map;
+  const rows = await db
+    .select({
+      id: financeClients.id,
+      name: financeClients.name,
+      company: financeClients.company,
+    })
+    .from(financeClients)
+    .where(and(inArray(financeClients.id, unique), isNull(financeClients.deletedAt)));
+  for (const row of rows) {
+    map.set(row.id, { id: row.id, name: row.name, company: row.company });
+  }
+  return map;
+}
+
+function serializeProjectRow(
+  proj: typeof projects.$inferSelect,
+  members: Project['members'],
+  taskStats: Project['taskStats'],
+  clientMap: Map<number, ProjectPrimaryClient>,
+): Project {
+  const primaryClientId = proj.primaryClientId ?? null;
+  return {
+    id: proj.id,
+    title: proj.title,
+    description: proj.description,
+    department: proj.department,
+    status: proj.status,
+    isArchived: proj.isArchived,
+    archivedAt: toIso(proj.archivedAt),
+    startDate: proj.startDate,
+    endDate: proj.endDate,
+    createdById: proj.createdById,
+    budgetAmountCents: proj.budgetAmountCents ?? null,
+    primaryClientId,
+    primaryClient: mapPrimaryClient(primaryClientId, clientMap),
+    createdAt: toIso(proj.createdAt) ?? new Date().toISOString(),
+    updatedAt: toIso(proj.updatedAt) ?? new Date().toISOString(),
+    members,
+    taskStats,
+  };
+}
 
 export async function canUserAccessProject(profile: Profile, projectId: number): Promise<boolean> {
   if (profile.role === 'admin') return true;
@@ -55,6 +109,7 @@ export async function listProjectsForUser(profile: Profile): Promise<Project[]> 
     const allMembers = await db.select().from(projectMembers);
     const allTasks = await db.select().from(tasks);
     const todayStr = new Date().toISOString().slice(0, 10);
+    const clientMap = await loadClientMap(projectRows.map((p) => p.primaryClientId ?? 0).filter(Boolean));
 
     return projectRows.map((proj) => {
       const members = allMembers
@@ -74,27 +129,12 @@ export async function listProjectsForUser(profile: Profile): Promise<Project[]> 
         (t) => t.dueDate && t.dueDate < todayStr && t.status !== 'done',
       ).length;
 
-      return {
-        id: proj.id,
-        title: proj.title,
-        description: proj.description,
-        department: proj.department,
-        status: proj.status,
-        isArchived: proj.isArchived,
-        archivedAt: toIso(proj.archivedAt),
-        startDate: proj.startDate,
-        endDate: proj.endDate,
-        createdById: proj.createdById,
-        budgetAmountCents: proj.budgetAmountCents ?? null,
-        createdAt: toIso(proj.createdAt) ?? new Date().toISOString(),
-        updatedAt: toIso(proj.updatedAt) ?? new Date().toISOString(),
+      return serializeProjectRow(
+        proj,
         members,
-        taskStats: {
-          total: pTasks.length,
-          done: doneCount,
-          overdue: overdueCount,
-        },
-      };
+        { total: pTasks.length, done: doneCount, overdue: overdueCount },
+        clientMap,
+      );
     });
   } catch (error) {
     throw dbError('Failed to list projects', error);
@@ -117,22 +157,11 @@ export async function getProjectById(projectId: number): Promise<Project | null>
     const overdueCount = openTasks.filter(
       (t) => t.dueDate && t.dueDate < todayStr && t.status !== 'done',
     ).length;
+    const clientMap = await loadClientMap(proj.primaryClientId != null ? [proj.primaryClientId] : []);
 
-    return {
-      id: proj.id,
-      title: proj.title,
-      description: proj.description,
-      department: proj.department,
-      status: proj.status,
-      isArchived: proj.isArchived,
-      archivedAt: toIso(proj.archivedAt),
-      startDate: proj.startDate,
-      endDate: proj.endDate,
-      createdById: proj.createdById,
-      budgetAmountCents: proj.budgetAmountCents ?? null,
-      createdAt: toIso(proj.createdAt) ?? new Date().toISOString(),
-      updatedAt: toIso(proj.updatedAt) ?? new Date().toISOString(),
-      members: memberRows.map((m) => ({
+    return serializeProjectRow(
+      proj,
+      memberRows.map((m) => ({
         id: m.id,
         projectId: m.projectId,
         userId: m.userId,
@@ -141,12 +170,9 @@ export async function getProjectById(projectId: number): Promise<Project | null>
         createdAt: toIso(m.createdAt) ?? new Date().toISOString(),
         user: profileMap.get(m.userId),
       })),
-      taskStats: {
-        total: openTasks.length,
-        done: doneCount,
-        overdue: overdueCount,
-      },
-    };
+      { total: openTasks.length, done: doneCount, overdue: overdueCount },
+      clientMap,
+    );
   } catch (error) {
     throw dbError('Failed to get project', error);
   }
@@ -161,6 +187,7 @@ export async function createProjectRecord(
     startDate?: string | null;
     endDate?: string | null;
     budgetAmountCents?: number | null;
+    primaryClientId?: number | null;
     memberIds?: number[];
   },
   createdById: number,
@@ -176,6 +203,7 @@ export async function createProjectRecord(
         startDate: input.startDate ?? null,
         endDate: input.endDate ?? null,
         budgetAmountCents: input.budgetAmountCents ?? null,
+        primaryClientId: input.primaryClientId ?? null,
         createdById,
       })
       .returning();
@@ -219,6 +247,7 @@ export async function updateProjectRecord(
     startDate?: string | null;
     endDate?: string | null;
     budgetAmountCents?: number | null;
+    primaryClientId?: number | null;
   },
 ): Promise<Project | null> {
   try {
@@ -230,6 +259,7 @@ export async function updateProjectRecord(
     if (input.startDate !== undefined) patch.startDate = input.startDate;
     if (input.endDate !== undefined) patch.endDate = input.endDate;
     if (input.budgetAmountCents !== undefined) patch.budgetAmountCents = input.budgetAmountCents;
+    if (input.primaryClientId !== undefined) patch.primaryClientId = input.primaryClientId;
     if (input.isArchived !== undefined) {
       patch.isArchived = input.isArchived;
       patch.archivedAt = input.isArchived ? new Date() : null;
