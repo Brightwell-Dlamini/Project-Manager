@@ -5,6 +5,8 @@ import { Button, Input, Modal, Select, Textarea } from '../ui/Primitives';
 
 const DEPARTMENTS = ['IT', 'Product', 'Design', 'Operations', 'Marketing', 'Finance', 'Leadership'];
 
+type ClientOption = { id: number; name: string; company: string | null };
+
 export function ProjectFormModal({
   open,
   onClose,
@@ -24,6 +26,8 @@ export function ProjectFormModal({
   const [status, setStatus] = useState<ProjectStatus>('active');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [primaryClientId, setPrimaryClientId] = useState<string>('');
+  const [clients, setClients] = useState<ClientOption[]>([]);
   const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +35,20 @@ export function ProjectFormModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    void (async () => {
+      try {
+        const res = await apiFetch<{ clients: ClientOption[] }>('/api/finance/clients');
+        setClients(
+          (res.clients ?? []).map((c) => ({
+            id: c.id,
+            name: c.name,
+            company: c.company ?? null,
+          })),
+        );
+      } catch {
+        setClients([]);
+      }
+    })();
     if (editingProject) {
       setTitle(editingProject.title);
       setDescription(editingProject.description ?? '');
@@ -38,6 +56,9 @@ export function ProjectFormModal({
       setStatus(editingProject.status);
       setStartDate(editingProject.startDate ?? '');
       setEndDate(editingProject.endDate ?? '');
+      setPrimaryClientId(
+        editingProject.primaryClientId != null ? String(editingProject.primaryClientId) : '',
+      );
       setSelectedMemberIds(editingProject.members?.map((m) => m.userId) ?? []);
     } else {
       setTitle('');
@@ -46,6 +67,7 @@ export function ProjectFormModal({
       setStatus('active');
       setStartDate('');
       setEndDate('');
+      setPrimaryClientId('');
       setSelectedMemberIds([]);
     }
   }, [open, editingProject]);
@@ -61,6 +83,8 @@ export function ProjectFormModal({
     setSubmitting(true);
     setError(null);
 
+    const clientPayload = primaryClientId ? Number(primaryClientId) : null;
+
     try {
       if (editingProject) {
         const res = await apiFetch<{ project: Project }>(`/api/projects/${editingProject.id}`, {
@@ -72,6 +96,7 @@ export function ProjectFormModal({
             status,
             startDate: startDate || null,
             endDate: endDate || null,
+            primaryClientId: clientPayload,
           }),
         });
         onSaved(res.project);
@@ -85,6 +110,7 @@ export function ProjectFormModal({
             status,
             startDate: startDate || null,
             endDate: endDate || null,
+            primaryClientId: clientPayload,
             memberIds: selectedMemberIds,
           }),
         });
@@ -105,8 +131,8 @@ export function ProjectFormModal({
       title={editingProject ? 'Edit Project' : 'Create Company Project'}
       description={
         editingProject
-          ? 'Update project scope, status, or schedule.'
-          : 'Set up a project workspace and assign initial teammates.'
+          ? 'Update project scope, client, status, or schedule.'
+          : 'Set up a project workspace, optional client, and initial teammates.'
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -138,6 +164,24 @@ export function ProjectFormModal({
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Key objectives, deliverables, and scope..."
           />
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+            Primary client
+          </label>
+          <Select value={primaryClientId} onChange={(e) => setPrimaryClientId(e.target.value)}>
+            <option value="">No client (internal project)</option>
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.company ? ` — ${c.company}` : ''}
+              </option>
+            ))}
+          </Select>
+          <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+            Billing party this work is for. Create clients under Finance → Clients first.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
