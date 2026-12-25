@@ -125,8 +125,9 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     try {
       if (!(await requireProjectAccess(req, projectId))) return void res.status(403).json({ error: 'Forbidden' });
       const update = await createProjectUpdateRecord(projectId, req.profile!.id, parsed.data);
+      let notifiedClients = 0;
       if (update.isPublished) {
-        void notifyClientOrgContacts({
+        notifiedClients = await notifyClientOrgContacts({
           projectId,
           type: 'project_update',
           title: `Update: ${update.title}`,
@@ -134,7 +135,7 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
           actorUserId: req.profile!.id,
         });
       }
-      res.status(201).json({ update });
+      res.status(201).json({ update, notifiedClients });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to create update' });
     }
@@ -148,8 +149,9 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     try {
       const update = await updateProjectUpdateRecord(id, parsed.data);
       if (!update) return void res.status(404).json({ error: 'Not found' });
+      let notifiedClients = 0;
       if (parsed.data.isPublished === true && update.isPublished) {
-        void notifyClientOrgContacts({
+        notifiedClients = await notifyClientOrgContacts({
           projectId: update.projectId,
           type: 'project_update',
           title: `Update: ${update.title}`,
@@ -157,7 +159,7 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
           actorUserId: req.profile!.id,
         });
       }
-      res.json({ update });
+      res.json({ update, notifiedClients });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to update' });
     }
@@ -195,6 +197,15 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     try {
       if (!(await requireProjectAccess(req, projectId))) return void res.status(403).json({ error: 'Forbidden' });
       const risk = await createProjectRiskRecord(projectId, req.profile!.id, parsed.data);
+      if (risk.severity === 'high' || risk.severity === 'critical') {
+        void notifyClientOrgContacts({
+          projectId,
+          type: 'risk',
+          title: `${risk.severity === 'critical' ? 'Critical' : 'High'} risk logged`,
+          body: risk.title,
+          actorUserId: req.profile!.id,
+        });
+      }
       res.status(201).json({ risk });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to create risk' });
@@ -321,7 +332,7 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
 
   app.delete('/api/project-documents/:id', requireAuth, rejectClientWrites, async (req: AuthRequest, res) => {
     const id = parseId(req.params.id);
-    if (!id) return void res.status(400).json({ error: 'Invalid id' });
+    if (!id) return void res.status(404).json({ error: 'Not found' });
     try {
       const document = await deleteProjectDocumentRecord(id);
       if (!document) return void res.status(404).json({ error: 'Not found' });
