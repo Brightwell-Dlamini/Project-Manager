@@ -181,12 +181,8 @@ export function ProjectCommandCenter({
         </div>
         <div className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3">
           <p className="text-[10px] uppercase tracking-wide text-slate-400">Open risks</p>
-          <p className="text-2xl font-semibold tabular-nums mt-1">
-            {openRisks.length}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            {criticalRisks.length} high/critical
-          </p>
+          <p className="text-2xl font-semibold tabular-nums mt-1">{openRisks.length}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{criticalRisks.length} high/critical</p>
         </div>
         <div className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] p-3">
           <p className="text-[10px] uppercase tracking-wide text-slate-400">Client</p>
@@ -210,7 +206,7 @@ export function ProjectCommandCenter({
         <PipelineDistributionBar counts={pipeline} />
       </div>
 
-      <ProjectCommercialStrip projectId={project.id} />
+      <ProjectCommercialStrip project={project} />
 
       <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <AttentionList
@@ -247,14 +243,8 @@ export function ProjectCommandCenter({
         <div className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
           <div className="px-3 py-2 flex items-center gap-2 border-b border-stone-200/80 dark:border-slate-800">
             <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Open risks
-            </h3>
-            <button
-              type="button"
-              onClick={onOpenDelivery}
-              className="ml-auto text-[11px] font-medium text-[#9E721F] hover:underline cursor-pointer"
-            >
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Open risks</h3>
+            <button type="button" onClick={onOpenDelivery} className="ml-auto text-[11px] font-medium text-[#9E721F] hover:underline cursor-pointer">
               Manage
             </button>
           </div>
@@ -269,9 +259,7 @@ export function ProjectCommandCenter({
               {openRisks.slice(0, 5).map((r) => (
                 <li key={r.id} className="px-3 py-2.5">
                   <div className="text-sm font-medium truncate">{r.title}</div>
-                  <div className="text-[11px] text-slate-500 capitalize mt-0.5">
-                    {r.severity} · {r.status}
-                  </div>
+                  <div className="text-[11px] text-slate-500 capitalize mt-0.5">{r.severity} · {r.status}</div>
                 </li>
               ))}
             </ul>
@@ -281,14 +269,8 @@ export function ProjectCommandCenter({
         <div className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
           <div className="px-3 py-2 flex items-center gap-2 border-b border-stone-200/80 dark:border-slate-800">
             <Megaphone className="h-3.5 w-3.5 text-[#9E721F]" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Latest updates
-            </h3>
-            <button
-              type="button"
-              onClick={onOpenDelivery}
-              className="ml-auto text-[11px] font-medium text-[#9E721F] hover:underline cursor-pointer"
-            >
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Latest updates</h3>
+            <button type="button" onClick={onOpenDelivery} className="ml-auto text-[11px] font-medium text-[#9E721F] hover:underline cursor-pointer">
               Delivery
             </button>
           </div>
@@ -303,16 +285,12 @@ export function ProjectCommandCenter({
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium truncate flex-1">{u.title}</span>
                     {u.isPublished ? (
-                      <span className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-400">
-                        Live
-                      </span>
+                      <span className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-400">Live</span>
                     ) : (
                       <span className="text-[10px] font-semibold uppercase text-slate-400">Draft</span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {formatShortDate(u.createdAt)}
-                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">{formatShortDate(u.createdAt)}</div>
                 </li>
               ))}
             </ul>
@@ -323,9 +301,7 @@ export function ProjectCommandCenter({
       <section className="rounded-xl border border-stone-200/80 dark:border-slate-800 bg-white dark:bg-[#11161F] overflow-hidden">
         <div className="px-3 py-2 border-b border-stone-200/80 dark:border-slate-800 flex items-center gap-2">
           <Circle className="h-3.5 w-3.5 text-sky-600" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            In progress & review
-          </h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">In progress & review</h3>
         </div>
         <ul className="divide-y divide-stone-100 dark:divide-slate-800/80">
           {tasks.filter((t) => t.status === 'in_progress' || t.status === 'review').length === 0 ? (
@@ -343,9 +319,7 @@ export function ProjectCommandCenter({
                   >
                     <span className="text-sm font-medium truncate flex-1">{t.title}</span>
                     <span className="text-[11px] text-slate-500 shrink-0">{STATUS_LABEL[t.status]}</span>
-                    <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">
-                      {nameFor(t.assigneeId)}
-                    </span>
+                    <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">{nameFor(t.assigneeId)}</span>
                   </button>
                 </li>
               ))
