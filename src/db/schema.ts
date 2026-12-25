@@ -63,6 +63,8 @@ export const profiles = pgTable('profiles', {
   avatarUrl: text('avatar_url'),
   department: text('department').notNull().default('IT'),
   role: userRoleEnum('role').notNull().default('member'),
+  /** Finance client org this user belongs to (client-role contacts only). */
+  clientId: integer('client_id'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -73,6 +75,8 @@ export const invitations = pgTable('invitations', {
   email: text('email').notNull().unique(),
   role: userRoleEnum('role').notNull().default('member'),
   department: text('department').notNull().default('IT'),
+  /** When role is client, the finance client org the invitee belongs to. */
+  clientId: integer('client_id'),
   invitedById: integer('invited_by_id').references(() => profiles.id, { onDelete: 'set null' }),
   acceptedAt: timestamp('accepted_at'),
   expiresAt: timestamp('expires_at').notNull(),
@@ -361,7 +365,11 @@ export const aiPlanBaselines = pgTable('ai_plan_baselines', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-export const profilesRelations = relations(profiles, ({ many }) => ({
+export const profilesRelations = relations(profiles, ({ one, many }) => ({
+  clientOrg: one(financeClients, {
+    fields: [profiles.clientId],
+    references: [financeClients.id],
+  }),
   createdProjects: many(projects),
   projectMemberships: many(projectMembers),
   assignedTasks: many(tasks, { relationName: 'taskAssignee' }),
@@ -466,6 +474,7 @@ export const activityLogsRelations = relations(activityLogs, ({ one }) => ({
 export const financeClientsRelations = relations(financeClients, ({ many }) => ({
   documents: many(financeDocuments),
   projects: many(projects),
+  contacts: many(profiles),
 }));
 
 export const financeDocumentsRelations = relations(financeDocuments, ({ one, many }) => ({
