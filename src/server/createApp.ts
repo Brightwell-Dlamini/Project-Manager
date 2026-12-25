@@ -1,1 +1,1 @@
-/* see commit for full file - this will be overwritten if short */
+RESTORE_FROM_DISK
