@@ -41,6 +41,7 @@ import {
   updateProjectRiskSchema,
   updateProjectUpdateSchema,
 } from '../lib/validations.ts';
+import { notifyClientOrgContacts } from '../db/notifications.ts';
 import {
   type AuthRequest,
   isClient,
@@ -124,6 +125,15 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     try {
       if (!(await requireProjectAccess(req, projectId))) return void res.status(403).json({ error: 'Forbidden' });
       const update = await createProjectUpdateRecord(projectId, req.profile!.id, parsed.data);
+      if (update.isPublished) {
+        void notifyClientOrgContacts({
+          projectId,
+          type: 'project_update',
+          title: `Update: ${update.title}`,
+          body: update.body?.slice(0, 180) || 'A new project update was published.',
+          actorUserId: req.profile!.id,
+        });
+      }
       res.status(201).json({ update });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to create update' });
@@ -138,6 +148,15 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     try {
       const update = await updateProjectUpdateRecord(id, parsed.data);
       if (!update) return void res.status(404).json({ error: 'Not found' });
+      if (parsed.data.isPublished === true && update.isPublished) {
+        void notifyClientOrgContacts({
+          projectId: update.projectId,
+          type: 'project_update',
+          title: `Update: ${update.title}`,
+          body: update.body?.slice(0, 180) || 'A project update was published.',
+          actorUserId: req.profile!.id,
+        });
+      }
       res.json({ update });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to update' });
