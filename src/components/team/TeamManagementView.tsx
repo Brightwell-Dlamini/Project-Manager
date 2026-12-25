@@ -311,6 +311,7 @@ export function TeamManagementView({
                       <option value="admin">Admin</option>
                       <option value="manager">Manager</option>
                       <option value="member">Member</option>
+                      <option value="client">Client</option>
                     </Select>
                   </div>
                 ) : (
@@ -419,6 +420,7 @@ export function TeamManagementView({
                           <option value="admin">Admin</option>
                           <option value="manager">Manager</option>
                           <option value="member">Member</option>
+                          <option value="client">Client</option>
                         </Select>
                       ) : (
                         <span className="text-xs capitalize text-slate-700 dark:text-slate-300">
@@ -478,7 +480,7 @@ export function TeamManagementView({
                 Invite Teammate
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pre-assign a role and department before they sign in.
+                Pre-assign a role and department before they sign in. Use Client for external users who only need the project portal.
               </p>
             </div>
 
@@ -508,6 +510,7 @@ export function TeamManagementView({
                     <option value="member">Member</option>
                     <option value="manager">Manager</option>
                     <option value="admin">Admin</option>
+                    <option value="client">Client</option>
                   </Select>
                 </div>
                 <div>
