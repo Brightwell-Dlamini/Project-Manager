@@ -426,8 +426,15 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     if (!projectId) return void res.status(400).json({ error: 'Invalid project ID' });
     try {
       if (!(await requireProjectAccess(req, projectId))) return void res.status(403).json({ error: 'Forbidden' });
-      const baseline = await saveAiPlanBaseline(projectId, req.profile!.id, req.body ?? {});
-      res.status(201).json({ baseline });
+      const body = req.body ?? {};
+      const goal = typeof body.goal === 'string' ? body.goal : null;
+      const planJson =
+        body.planJson && typeof body.planJson === 'object' && !Array.isArray(body.planJson)
+          ? (body.planJson as Record<string, unknown>)
+          : {};
+      const accepted = Boolean(body.accepted);
+      await saveAiPlanBaseline(projectId, req.profile!.id, goal, planJson, accepted);
+      res.status(201).json({ ok: true });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to save baseline' });
     }
