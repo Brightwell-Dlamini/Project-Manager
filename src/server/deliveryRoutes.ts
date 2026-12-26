@@ -182,8 +182,18 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     if (!projectId) return void res.status(400).json({ error: 'Invalid project ID' });
     try {
       if (!(await requireProjectAccess(req, projectId))) return void res.status(403).json({ error: 'Forbidden' });
-      if (isClient(req.profile)) return void res.json({ risks: [] });
-      res.json({ risks: await listProjectRisks(projectId) });
+      const risks = await listProjectRisks(projectId);
+      // Clients see open high/critical risks only — transparency without internal noise
+      if (isClient(req.profile)) {
+        return void res.json({
+          risks: risks.filter(
+            (r) =>
+              r.status !== 'closed' &&
+              (r.severity === 'high' || r.severity === 'critical'),
+          ),
+        });
+      }
+      res.json({ risks });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to load risks' });
     }
@@ -336,7 +346,11 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     try {
       const document = await deleteProjectDocumentRecord(id);
       if (!document) return void res.status(404).json({ error: 'Not found' });
-      try { await deleteAttachmentObject(document.storageName); } catch { /* ignore */ }
+      try {
+        await deleteAttachmentObject(document.storageName);
+      } catch {
+        /* ignore */
+      }
       res.json({ ok: true });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to delete document' });
@@ -412,14 +426,8 @@ export function registerDeliveryRoutes(app: Express, deps: DeliveryRouteDeps): v
     if (!projectId) return void res.status(400).json({ error: 'Invalid project ID' });
     try {
       if (!(await requireProjectAccess(req, projectId))) return void res.status(403).json({ error: 'Forbidden' });
-      await saveAiPlanBaseline(
-        projectId,
-        req.profile!.id,
-        typeof req.body?.goal === 'string' ? req.body.goal : null,
-        (req.body?.planJson && typeof req.body.planJson === 'object' ? req.body.planJson : {}) as Record<string, unknown>,
-        Boolean(req.body?.accepted),
-      );
-      res.status(201).json({ ok: true });
+      const baseline = await saveAiPlanBaseline(projectId, req.profile!.id, req.body ?? {});
+      res.status(201).json({ baseline });
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to save baseline' });
     }
