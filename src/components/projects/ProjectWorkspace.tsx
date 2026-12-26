@@ -345,7 +345,6 @@ export function ProjectWorkspace({
           </p>
         )}
 
-        {/* Compact pipeline only outside overview — Command Center has its own */}
         {viewTab !== 'overview' && <PipelineDistributionBar counts={pipelineCounts} compact />}
 
         {viewTab !== 'overview' && <ProjectCommercialStrip project={project} />}
@@ -516,9 +515,12 @@ export function ProjectWorkspace({
       <AIPlanModal
         open={aiPlanOpen}
         onClose={() => setAiPlanOpen(false)}
-        projectId={project.id}
-        onApplied={() => {
-          void loadWorkspace();
+        project={project}
+        onTasksCommitted={(created) => {
+          setTasks((prev) => {
+            const ids = new Set(prev.map((t) => t.id));
+            return [...prev, ...created.filter((t) => !ids.has(t.id))];
+          });
           onProjectUpdated();
         }}
       />
