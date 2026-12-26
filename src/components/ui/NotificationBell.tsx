@@ -191,7 +191,7 @@ export function NotificationBell({
       </button>
 
       {toast && !open && (
-        <div className="fixed bottom-4 right-4 z-[60] w-[min(20rem,92vw)] animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <div className="fixed z-[60] left-3 right-3 sm:left-auto sm:right-4 sm:w-[min(20rem,92vw)] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
           <button
             type="button"
             onClick={() => void openItem(toast)}
@@ -219,7 +219,7 @@ export function NotificationBell({
                   e.stopPropagation();
                   setToast(null);
                 }}
-                className="p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer min-h-[28px] min-w-[28px] flex items-center justify-center"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -236,8 +236,8 @@ export function NotificationBell({
             aria-label="Close notifications"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 top-full mt-2 z-50 w-[min(22rem,92vw)] rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#11161F] shadow-xl overflow-hidden">
-            <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-stone-100 dark:border-slate-800 bg-stone-50/80 dark:bg-slate-900/50">
+          <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-[calc(52px+0.5rem)] sm:top-full sm:mt-2 z-50 w-auto sm:w-[min(22rem,92vw)] max-h-[min(28rem,70vh)] rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#11161F] shadow-xl overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-stone-100 dark:border-slate-800 bg-stone-50/80 dark:bg-slate-900/50 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   Notifications
@@ -253,14 +253,14 @@ export function NotificationBell({
                   type="button"
                   disabled={marking}
                   onClick={() => void markAll()}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9E721F] dark:text-[#E0B153] hover:underline cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9E721F] dark:text-[#E0B153] hover:underline cursor-pointer disabled:opacity-50 min-h-[32px]"
                 >
                   <CheckCheck className="h-3 w-3" />
                   Mark all read
                 </button>
               )}
             </div>
-            <div className="max-h-[min(24rem,60vh)] overflow-y-auto">
+            <div className="overflow-y-auto flex-1">
               {items.length === 0 ? (
                 <div className="p-6 text-center space-y-1.5">
                   <Bell className="h-8 w-8 mx-auto text-slate-300 dark:text-slate-600" />
@@ -280,7 +280,7 @@ export function NotificationBell({
                       type="button"
                       onClick={() => void openItem(n)}
                       className={cn(
-                        'w-full text-left px-3 py-2.5 border-b border-stone-50 dark:border-slate-800/80 hover:bg-stone-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors',
+                        'w-full text-left px-3 py-3 sm:py-2.5 border-b border-stone-50 dark:border-slate-800/80 hover:bg-stone-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors min-h-[52px]',
                         !n.isRead && 'bg-[#C59436]/8 dark:bg-[#C59436]/10',
                       )}
                     >

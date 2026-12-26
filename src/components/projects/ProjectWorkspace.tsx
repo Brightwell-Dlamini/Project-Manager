@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Download,
   BarChart3,
+  LayoutDashboard,
 } from 'lucide-react';
 import { apiDownload, apiFetch } from '../../lib/api';
 import { formatShortDate, PROJECT_STATUS_META, cn } from '../../lib/utils';
@@ -27,8 +28,9 @@ import { AIPlanModal } from './AIPlanModal';
 import { ProjectCommercialStrip } from './ProjectCommercialStrip';
 import { ProjectDeliveryPanel } from './ProjectDeliveryPanel';
 import { ProjectReportsPanel } from './ProjectReportsPanel';
+import { ProjectCommandCenter } from './ProjectCommandCenter';
 
-type ProjectViewTab = 'board' | 'list' | 'calendar' | 'delivery' | 'reports';
+type ProjectViewTab = 'overview' | 'board' | 'list' | 'calendar' | 'delivery' | 'reports';
 
 export function ProjectWorkspace({
   projectId,
@@ -54,7 +56,7 @@ export function ProjectWorkspace({
 }) {
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [viewTab, setViewTab] = useState<ProjectViewTab>('board');
+  const [viewTab, setViewTab] = useState<ProjectViewTab>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -89,6 +91,7 @@ export function ProjectWorkspace({
     setQuickSearch('');
     setAssigneeFilter('all');
     setPriorityFilter('all');
+    setViewTab('overview');
     void loadWorkspace();
   }, [loadWorkspace]);
 
@@ -236,9 +239,25 @@ export function ProjectWorkspace({
     }
   };
 
+  const tabBtn = (id: ProjectViewTab, label: string, Icon: typeof LayoutDashboard) => (
+    <button
+      type="button"
+      onClick={() => setViewTab(id)}
+      className={cn(
+        'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer shrink-0',
+        viewTab === id
+          ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </button>
+  );
+
   return (
     <div className="space-y-5">
-      <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-5 space-y-4">
+      <div className="sm3-card rounded-2xl border border-stone-200/90 dark:border-slate-800 bg-white dark:bg-[#11161F] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <CompletionRing percentage={completionPct} size={56} strokeWidth={5} />
@@ -283,15 +302,17 @@ export function ProjectWorkspace({
               <>
                 <Button size="sm" variant="accent" onClick={() => setAiPlanOpen(true)}>
                   <Sparkles className="h-3.5 w-3.5" />
-                  Smart Plan
+                  <span className="hidden sm:inline">Smart Plan</span>
+                  <span className="sm:hidden">AI</span>
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => setMembersOpen(true)}>
                   <Users className="h-3.5 w-3.5" />
-                  Team ({project.members?.length ?? 0})
+                  <span className="hidden sm:inline">Team ({project.members?.length ?? 0})</span>
+                  <span className="sm:hidden">{project.members?.length ?? 0}</span>
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => onEditProject(project)}>
                   <Pencil className="h-3.5 w-3.5" />
-                  Edit
+                  <span className="hidden sm:inline">Edit</span>
                 </Button>
               </>
             )}
@@ -299,7 +320,7 @@ export function ProjectWorkspace({
             {canExport && (
               <Button size="sm" variant="secondary" onClick={() => void handleExportTasksCsv()}>
                 <Download className="h-3.5 w-3.5" />
-                Export
+                <span className="hidden sm:inline">Export</span>
               </Button>
             )}
 
@@ -312,7 +333,8 @@ export function ProjectWorkspace({
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              New Task
+              <span className="hidden sm:inline">New Task</span>
+              <span className="sm:hidden">Task</span>
             </Button>
           </div>
         </div>
@@ -323,54 +345,58 @@ export function ProjectWorkspace({
           </p>
         )}
 
-        <PipelineDistributionBar counts={pipelineCounts} compact />
+        {/* Compact pipeline only outside overview — Command Center has its own */}
+        {viewTab !== 'overview' && <PipelineDistributionBar counts={pipelineCounts} compact />}
 
-        <ProjectCommercialStrip project={project} />
+        {viewTab !== 'overview' && <ProjectCommercialStrip project={project} />}
 
         <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80 overflow-x-auto">
-              <button type="button" onClick={() => setViewTab('board')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'board' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
-                <Kanban className="h-3.5 w-3.5" /> Board
-              </button>
-              <button type="button" onClick={() => setViewTab('list')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'list' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
-                <List className="h-3.5 w-3.5" /> List
-              </button>
-              <button type="button" onClick={() => setViewTab('calendar')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'calendar' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
-                <CalendarDays className="h-3.5 w-3.5" /> Calendar
-              </button>
-              <button type="button" onClick={() => setViewTab('delivery')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'delivery' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
-                <ClipboardList className="h-3.5 w-3.5" /> Delivery
-              </button>
-              <button type="button" onClick={() => setViewTab('reports')} className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer', viewTab === 'reports' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>
-                <BarChart3 className="h-3.5 w-3.5" /> Reports
-              </button>
+          <div className="flex items-center justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-slate-800/80 overflow-x-auto max-w-full">
+              {tabBtn('overview', 'Overview', LayoutDashboard)}
+              {tabBtn('board', 'Board', Kanban)}
+              {tabBtn('list', 'List', List)}
+              {tabBtn('calendar', 'Calendar', CalendarDays)}
+              {tabBtn('delivery', 'Delivery', ClipboardList)}
+              {tabBtn('reports', 'Reports', BarChart3)}
             </div>
 
-            <span className="lg:hidden font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <span className="lg:hidden font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
               {filteredTasks.length}/{tasks.length}
             </span>
           </div>
 
-          {viewTab !== 'list' && viewTab !== 'delivery' && viewTab !== 'reports' && (
+          {(viewTab === 'board' || viewTab === 'calendar') && (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 sm:w-48">
+              <div className="relative flex-1 sm:w-48 min-w-[8rem]">
                 <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
                   value={quickSearch}
                   onChange={(e) => setQuickSearch(e.target.value)}
-                  placeholder="Filter board..."
+                  placeholder="Filter..."
                   className="pl-8 min-h-[36px] sm:min-h-[34px] text-xs"
                 />
               </div>
-              <Select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1">
+              <Select
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+                className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1"
+              >
                 <option value="all">All Assignees</option>
                 <option value="unassigned">Unassigned</option>
-                {team.filter((m) => m.isActive).map((m) => (
-                  <option key={m.id} value={m.id}>{m.fullName || m.email}</option>
-                ))}
+                {team
+                  .filter((m) => m.isActive)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.fullName || m.email}
+                    </option>
+                  ))}
               </Select>
-              <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1">
+              <Select
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                className="w-auto min-h-[36px] sm:min-h-[34px] text-xs py-1"
+              >
                 <option value="all">All Priorities</option>
                 <option value="urgent">Urgent</option>
                 <option value="high">High</option>
@@ -402,11 +428,24 @@ export function ProjectWorkspace({
         </div>
       )}
 
+      {viewTab === 'overview' && (
+        <ProjectCommandCenter
+          project={project}
+          tasks={tasks}
+          team={team}
+          onSelectTask={onSelectTask}
+          onOpenDelivery={() => setViewTab('delivery')}
+          onOpenBoard={() => setViewTab('board')}
+        />
+      )}
+
       {viewTab === 'board' && (
         <KanbanBoard
           tasks={filteredTasks}
           onMoveTask={handleMoveTask}
-          onToggleDone={(task) => void handleStatusChange(task.id, task.status === 'done' ? 'todo' : 'done')}
+          onToggleDone={(task) =>
+            void handleStatusChange(task.id, task.status === 'done' ? 'todo' : 'done')
+          }
           onSelectTask={onSelectTask}
           onQuickAdd={(status) => {
             setCreateStatus(status);
@@ -477,12 +516,10 @@ export function ProjectWorkspace({
       <AIPlanModal
         open={aiPlanOpen}
         onClose={() => setAiPlanOpen(false)}
-        project={project}
-        onTasksCommitted={(created) => {
-          setTasks((prev) => {
-            const existingIds = new Set(prev.map((t) => t.id));
-            return [...prev, ...created.filter((t) => !existingIds.has(t.id))];
-          });
+        projectId={project.id}
+        onApplied={() => {
+          void loadWorkspace();
+          onProjectUpdated();
         }}
       />
     </div>
